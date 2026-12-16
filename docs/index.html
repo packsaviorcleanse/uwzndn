@@ -1,0 +1,713 @@
+<!-- 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh -->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Canary | Interactive Brokers (IBKR) Risk Desk, MCP Server, CLI &amp; Go</title>
+  <meta name="description" content="Local risk desk for Interactive Brokers (IBKR): read portfolio, regime and Flex data in Claude via MCP, script the JSON CLI, or build on the Go API.">
+  <link rel="canonical" href="https://osauer.dev/canary/">
+  <link rel="alternate" type="text/plain" title="Canary summary for AI agents" href="llms.txt">
+  <link rel="icon" type="image/png" href="social/canary-icon.png">
+  <link rel="preload" href="/assets/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="color-scheme" content="light dark">
+  <script src="/assets/theme.js?v=20261206"></script>
+  <link rel="stylesheet" href="/assets/site.css?v=20261206">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Canary">
+  <meta property="og:locale" content="en_GB">
+  <meta property="og:url" content="https://osauer.dev/canary/">
+  <meta property="og:title" content="Canary | Interactive Brokers (IBKR) Risk Desk, MCP Server, CLI &amp; Go">
+  <meta property="og:description" content="Local risk desk for Interactive Brokers (IBKR): read portfolio, regime and Flex data in Claude via MCP, script the JSON CLI, or build on the Go API.">
+  <meta property="og:image" content="https://osauer.dev/canary/social/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Canary | Interactive Brokers (IBKR) Risk Desk, MCP Server, CLI &amp; Go">
+  <meta name="twitter:description" content="Local risk desk for Interactive Brokers (IBKR): read portfolio, regime and Flex data in Claude via MCP, script the JSON CLI, or build on the Go API.">
+  <meta name="twitter:image" content="https://osauer.dev/canary/social/social-preview.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "Canary",
+        "url": "https://osauer.dev/canary/",
+        "description": "Local risk desk for Interactive Brokers (IBKR): read portfolio, regime and Flex data in Claude via MCP, script the JSON CLI, or build on the Go API.",
+        "author": {
+          "@type": "Person",
+          "name": "Oliver Sauer",
+          "url": "https://osauer.dev/",
+          "sameAs": [
+            "https://github.com/osauer",
+            "https://www.linkedin.com/in/osauer/"
+          ]
+        },
+        "applicationCategory": "FinanceApplication",
+        "applicationSubCategory": "Model Context Protocol server",
+        "operatingSystem": "macOS, Linux, Unix",
+        "softwareVersion": "4.3.0",
+        "dateModified": "2026-12-21",
+        "downloadUrl": "https://github.com/osauer/canary/releases/latest",
+        "codeRepository": "https://github.com/osauer/canary",
+        "softwareHelp": "https://osauer.dev/canary/docs/start/hosts.html",
+        "sameAs": [
+          "https://github.com/osauer/canary",
+          "https://pkg.go.dev/github.com/osauer/canary/v4",
+          "https://pkg.go.dev/github.com/osauer/canary/v4/pkg/ibkr",
+          "https://glama.ai/mcp/servers/osauer/canary"
+        ],
+        "isAccessibleForFree": true
+      },
+      {
+        "@type": "SoftwareSourceCode",
+        "name": "Canary",
+        "codeRepository": "https://github.com/osauer/canary",
+        "programmingLanguage": "Go",
+        "runtimePlatform": "macOS, Linux, Unix",
+        "license": "https://github.com/osauer/canary/blob/main/LICENSE",
+        "about": "Independent Go implementation of the Interactive Brokers TWS protocol, with a CLI, a daemon, MCP tools and a paired app."
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Which brokers does Canary support?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Canary works with Interactive Brokers through a local TWS or IB Gateway session. There is also experimental read-only support for Futu and moomoo through OpenD (stocks and ETFs only; no orders)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can Canary submit orders?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes, through the optional trading build and its approval checks. Standard downloads cannot send an order, and no MCP tool can in any build."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does Canary differ from IBKR's official MCP connector?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "IBKR's hosted connector gives an assistant your account data through the cloud and can draft orders that you submit at IBKR; in its separate Autonomous Trading mode, for eligible accounts, the assistant places orders itself with cash you set aside. Canary runs locally against IB Gateway or TWS and adds a continuous risk engine: rulebook checks, whole-book risk budget, market regime and breadth sensors, Flex reconciliation, FX attribution, Edge reviews and grouped option strategies, all behind an MCP boundary with no tool that sends an order."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I connect IBKR statements for performance, Edge and FX?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Run canary setup reporting, or ask Claude to set up Canary broker reporting. Canary opens a local page in your browser on 127.0.0.1 with the IBKR Activity Flex Query steps, checks your Query ID and token against IBKR, and saves them privately on your machine."
+            }
+          }
+        ]
+      },
+      {
+        "@type": "VideoObject",
+        "name": "The Status Meeting",
+        "description": "A short animated film about a risk alert. Every figure in it is synthetic.",
+        "thumbnailUrl": "https://osauer.dev/canary/media/canary-status-meeting-poster.jpg",
+        "contentUrl": "https://osauer.dev/canary/media/canary-status-meeting.mp4",
+        "uploadDate": "2026-08-03",
+        "duration": "PT53S",
+        "inLanguage": "en"
+      }
+    ]
+  }
+  </script>
+  <style>
+    .canary-answers h3 { font-size: 19px; font-weight: 500; margin: 0 0 8px; }
+    .canary-answers p { margin: 0 0 26px; max-width: 54ch; }
+    .canary-answers p:last-child { margin-bottom: 0; }
+    .canary-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 64px; align-items: start; padding-block: 48px 56px; }
+    .hero-lockup { display: flex; align-items: center; gap: 14px; }
+    .hero-lockup .kicker { margin: 0; }
+    .hero-mark { width: 52px; height: 52px; border-radius: 12px; }
+    .canary-hero h1 { margin: 22px 0 0; font-weight: 400; }
+    .canary-hero .hero-name { display: block; font: 400 clamp(72px, 7.4vw, 112px)/.9 var(--serif); letter-spacing: -.035em; }
+    .canary-hero .lead { display: block; margin-top: 22px; font-family: var(--sans); font-size: clamp(18px, 1.65vw, 21px); line-height: 1.5; letter-spacing: -.01em; max-width: none; }
+    .canary-hero .sub { margin-top: 14px; color: var(--muted); max-width: 48ch; }
+    .canary-hero .why-not { font-size: 15px; }
+    .canary-hero .why-not a { color: inherit; }
+    .canary-hero .proof { margin-top: 20px; font-size: 13px; color: var(--ink); }
+    .canary-hero .proof span { white-space: nowrap; }
+    .canary-hero .proof a { color: var(--ink); }
+    .hero-shot { margin: 0; padding-top: 4px; }
+    .hero-shot img { border-radius: 8px; box-shadow: var(--shadow); }
+    .film-aside { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 28px; align-items: center; padding-block: 36px 48px; }
+    .film-aside video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 8px; background: #1a1f2e; }
+    .film-aside .kicker { margin: 0; }
+    .film-aside h2 { font: 400 28px/1.1 var(--serif); margin: 8px 0 8px; }
+    .film-aside p:not(.kicker) { color: var(--muted); font-size: 15px; margin: 0; max-width: 46ch; }
+    .audiences { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding-block: 0 56px; }
+    .audience { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; padding: 26px 26px 26px; background: color-mix(in srgb, var(--ink) 3%, var(--paper)); transition: transform .24s cubic-bezier(.22, 1, .36, 1), border-color .18s ease, box-shadow .24s ease; }
+    .audience:hover { border-color: color-mix(in srgb, var(--moss) 55%, var(--line)); box-shadow: var(--shadow); }
+    @media (prefers-reduced-motion: no-preference) { .audience:hover { transform: translateY(-2px); } }
+    .audience .kicker { margin: 0; color: var(--moss-deep); }
+    .audience h2 { font: 400 30px/1.1 var(--serif); letter-spacing: -.01em; margin: 10px 0 14px; max-width: 16ch; }
+    .audience p:not(.kicker) { font-size: 16px; margin: 0 0 12px; }
+    .audience .needs { color: var(--muted); font-size: 14px; }
+    .audience .needs a, .audience p a { color: inherit; }
+    .audience-actions { margin-top: auto; padding-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+    .audience-actions .text-link { margin-top: 0; }
+    .audience .button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 6px; background: var(--moss); color: var(--paper); font-weight: 600; text-decoration: none; transition: background-color .18s ease; }
+    .audience .button:hover { background: var(--moss-deep); color: var(--paper); }
+    .audience .button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+    .release-bar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px 24px; padding-block: 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 15px; color: var(--muted); }
+    .release-bar p { margin: 0; }
+    .release-bar b { color: var(--ink); font-weight: 600; margin-right: 10px; }
+    .release-bar .release-links { display: flex; flex-wrap: wrap; gap: 18px; }
+    .release-bar .text-link { margin-top: 0; }
+    .site-header { flex-wrap: wrap; }
+    .site-header .site-nav a { white-space: nowrap; }
+    .site-header .site-nav a.gh-star-pill { gap: 6px; min-height: 32px; align-self: center; padding: 4px 11px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--ink) 3%, var(--paper)); font-weight: 500; text-decoration: none; }
+    .site-header .site-nav a.gh-star-pill:hover { border-color: var(--moss); color: var(--moss); text-decoration: none; }
+    .site-header .site-nav a.gh-star-pill .star-ic { color: var(--moss); flex: none; }
+    .site-header .lang-links { display: flex; align-items: center; gap: 2px; margin-left: 20px; font-size: 13px; }
+    .site-header .lang-links a { padding: 3px 9px; border: 1px solid transparent; border-radius: 999px; color: var(--muted); text-decoration: none; white-space: nowrap; transition: color .18s ease, border-color .18s ease, background-color .18s ease; }
+    .site-header .lang-links a[aria-current="true"] { border-color: var(--line); color: var(--ink); background: color-mix(in srgb, var(--ink) 4%, var(--paper)); }
+    .site-header .lang-links a:hover { color: var(--ink); border-color: var(--line); }
+    main a[hreflang="en"]:lang(zh)::after { content: "EN"; margin-left: 6px; padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); font-size: 10px; font-weight: 600; letter-spacing: .04em; vertical-align: 1px; }
+    :lang(zh) .audience h2, :lang(zh) .film-aside h2, :lang(zh) .section h2 { letter-spacing: 0; line-height: 1.25; }
+    :lang(zh) .audience h2 { max-width: none; text-wrap: balance; }
+    .translation-note { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+    .translation-note.is-stale { color: var(--ink); }
+    @media (max-width: 1100px) { .canary-hero { gap: 36px; } .audiences { grid-template-columns: 1fr 1fr; } .audiences .audience:last-child { grid-column: 1 / -1; } }
+    @media (max-width: 760px) { .site-header { min-height: auto; padding-block: 14px; row-gap: 4px; } .site-header .site-nav { gap: 4px 16px; } .site-header .site-nav a { min-height: 36px; } .site-header .lang-links { flex-basis: 100%; margin-left: 0; padding-top: 2px; flex-wrap: wrap; gap: 4px; } .film-aside { grid-template-columns: 1fr; gap: 16px; } .canary-hero { grid-template-columns: 1fr; gap: 28px; padding-block: 36px 40px; } .canary-hero .hero-name { font-size: 72px; } .canary-hero .lead { font-size: 18px; } .audiences { grid-template-columns: 1fr; gap: 20px; } .audience { padding: 20px; } .audience h2 { font-size: 28px; } }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap site-header">
+    <a class="brand" href="/">osauer.dev</a>
+    <nav class="site-nav" aria-label="Main">
+      <a class="nav-work" href="/#work">Work</a>
+      <a href="/desk/">Canary Desk</a>
+      <a href="/canary/" aria-current="page">Canary</a>
+      <a href="/#about">About</a>
+      <a class="gh-star-pill" href="https://github.com/osauer/canary"><svg class="star-ic" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg>Star on GitHub</a>
+      <a class="li-link nav-social external" href="https://www.linkedin.com/in/osauer/"><svg class="li" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.36V9h3.41v1.56h.05c.47-.9 1.63-1.85 3.36-1.85 3.6 0 4.27 2.37 4.27 5.45v6.29zM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0z"/></svg>LinkedIn</a>
+    </nav>
+  </header>
+  <main id="main" tabindex="-1">
+    <section class="wrap hero canary-hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <div class="hero-lockup"><img class="hero-mark" src="social/canary-icon.png" width="192" height="192" alt="Canary app icon"><p class="kicker">Open source · Go</p></div>
+        <h1 id="hero-title"><span class="hero-name">Canary</span> <span class="lead">Interactive Brokers (IBKR) MCP server, risk-desk CLI and Go TWS client.</span></h1>
+        <p class="sub">Canary connects to your IBKR account on your own machine, reads your book and the market, checks your risk rules every minute and drafts the protection they call for. Claude, your scripts and the paired phone app all read the same figures.</p>
+        <p class="sub why-not">IBKR’s own MCP connector gives an assistant your account data and can draft orders; in its separate Autonomous Trading mode, for eligible accounts, the assistant trades by itself with cash you set aside. Canary checks every position against your risk rules, marks each figure with its source and age, and lets the assistant stage a simple order in TWS that only you can send. <a href="docs/start/comparison.html">Compare the two</a>.</p>
+        <p class="proof"><span>MIT licence ·</span> <span>Signed releases ·</span> <span>No telemetry ·</span> <span><a href="https://github.com/osauer/canary">GitHub</a> ·</span> <span><a href="https://github.com/osauer/canary/releases/latest">Release notes</a></span></p>
+      </div>
+      <figure class="screen terminal-shot hero-shot">
+        <img src="screens/cli-brief.webp?v=20261212" width="1798" height="917" alt="Output of canary brief on a synthetic account: market state, portfolio summary and what needs attention" fetchpriority="high">
+        <figcaption><span><code>canary brief</code>, the portfolio read.</span><span>Synthetic account</span></figcaption>
+      </figure>
+    </section>
+
+    <section class="wrap audiences" aria-label="Where to start">
+      <article class="audience" aria-labelledby="aud-claude-title">
+        <p class="kicker">For Claude Desktop</p>
+        <h2 id="aud-claude-title">Ask Claude about your IBKR account.</h2>
+        <p>Add Canary to Claude Desktop on your Mac, then ask how your holdings did today, which risk rules need attention or what the market is doing. Claude can read your account and stage a simple order in TWS for you to send. It cannot send, change or cancel an order.</p>
+        <p class="needs">Needs an IBKR Pro account, and IB Gateway or TWS (Interactive Brokers’ desktop software) running on your Mac with its API turned on.</p>
+        <div class="audience-actions">
+          <a class="button" href="https://github.com/osauer/canary/releases/latest/download/canary.mcpb">Download for Claude Desktop on Mac</a>
+          <a class="text-link" href="docs/start/hosts.html#claude-desktop">Setup guide<span class="arrow" aria-hidden="true">→</span></a>
+        </div>
+      </article>
+      <article class="audience" aria-labelledby="aud-eng-title">
+        <p class="kicker">For engineers</p>
+        <h2 id="aud-eng-title">Script the IBKR CLI and Go client.</h2>
+        <p>A local daemon holds the IBKR connection, your risk policy and the order journal. Every CLI command returns JSON, so the CLI is your API. Go programs can use the daemon client, or the TWS protocol with no vendor SDK.</p>
+        <p class="needs">Orders go through one path, in the opt-in trading build, that checks each against your limits and your confirmation. <a href="/desk/">Canary Desk</a>, a private project, is built this way.</p>
+        <div class="audience-actions">
+          <a class="text-link" href="docs/internals/architecture.html">Architecture<span class="arrow" aria-hidden="true">→</span></a>
+          <a class="text-link" href="docs/reference/cli.html">CLI<span class="arrow" aria-hidden="true">→</span></a>
+          <a class="text-link" href="docs/operate/orders.html">Trading build<span class="arrow" aria-hidden="true">→</span></a>
+        </div>
+      </article>
+      <article class="audience" aria-labelledby="aud-agent-title">
+        <p class="kicker">For AI agents</p>
+        <h2 id="aud-agent-title">Read IBKR data with local MCP tools.</h2>
+        <p>Start with <a href="llms.txt">llms.txt</a>: what Canary is, what its tools return and where their limits are. Figures carry their source and age. What Canary cannot confirm is reported as missing, never as zero.</p>
+        <p class="needs">No MCP tool sends, changes or cancels an order, or changes a limit. One opens the statement setup page in your browser, one stages a simple order in TWS for you to transmit, and one switches staging on or off; the rest only read. Install details are in the <a href="mcp-server.json">server manifest</a>.</p>
+        <div class="audience-actions">
+          <a class="text-link" href="llms.txt">llms.txt<span class="arrow" aria-hidden="true">→</span></a>
+          <a class="text-link" href="docs/reference/mcp-tools.html">MCP tools<span class="arrow" aria-hidden="true">→</span></a>
+        </div>
+      </article>
+    </section>
+    <section class="wrap section rhythm" aria-label="What Canary does">
+      <article>
+        <span class="number" aria-hidden="true">01</span>
+        <h2>IBKR positions and reconciliation</h2>
+        <p>Positions, exposure and reconciliation against broker statements. Stale or missing data stays labelled, never filled in.</p>
+      </article>
+      <article>
+        <span class="number" aria-hidden="true">02</span>
+        <h2>Market regime, breadth and stress</h2>
+        <p>Regime, breadth, stress, calendars and market events, each with its source and its age.</p>
+      </article>
+      <article>
+        <span class="number" aria-hidden="true">03</span>
+        <h2>Risk rules that draft protection</h2>
+        <p>A rulebook checks the book every minute. When a rule trips, Canary drafts the stop, exit or budget cut it calls for.</p>
+      </article>
+      <article>
+        <span class="number" aria-hidden="true">04</span>
+        <h2>Gated orders within your limits</h2>
+        <p>The opt-in trading build sends the orders you confirm or pre-authorise by rule, and shrinks or cancels its own stops when you hold fewer shares. Standard downloads cannot send an order.</p>
+      </article>
+    </section>
+    <div class="wrap release-bar" role="region" aria-label="Releases">
+      <p><b>Signed releases</b>Shipped regularly on GitHub. Homebrew tracks the newest release; <code>canary update</code> installs the newest release on your installed major version.</p>
+      <div class="release-links">
+        <a class="text-link" href="https://github.com/osauer/canary/releases/latest">Latest release notes<span class="arrow" aria-hidden="true">→</span></a>
+        <a class="text-link" href="https://github.com/osauer/canary/blob/main/CHANGELOG.md">Changelog<span class="arrow" aria-hidden="true">→</span></a>
+      </div>
+    </div>
+
+    <aside class="wrap film-aside" aria-labelledby="film-title">
+      <video controls playsinline preload="none" poster="media/canary-status-meeting-poster.jpg" width="1920" height="1080" aria-labelledby="film-title">
+        <source src="media/canary-status-meeting.mp4" type="video/mp4">
+        <a href="media/canary-status-meeting.mp4">Watch the film (MP4)</a>
+      </video>
+      <div>
+        <p class="kicker">A short film</p>
+        <h2 id="film-title">The Status Meeting</h2>
+        <p>A short animated film about a risk alert. Under a minute, with sound. Every figure in it is synthetic.</p>
+      </div>
+    </aside>
+
+    <section class="wrap section install-row" id="install" aria-labelledby="install-title">
+      <div>
+        <p class="kicker">Get started</p>
+        <h2 id="install-title">Install Canary</h2>
+        <p>Run IB Gateway 10.37+ or TWS on the same machine. You need an IBKR Pro account with TWS API access; IBKR Lite does not include it.</p>
+        <p>Every release ships signed checksums, and the installer checks them against a pinned key. Canary sends no telemetry.</p>
+        <div class="link-stack">
+          <a class="text-link" href="docs/start/hosts.html">Connect an MCP host<span class="arrow" aria-hidden="true">→</span></a>
+          <a class="text-link" href="docs/start/hosts.html#claude-desktop">Claude Desktop install<span class="arrow" aria-hidden="true">→</span></a>
+        </div>
+      </div>
+      <div class="terminal">
+        <span class="terminal-label">The command line, Cursor, Continue, Zed and other MCP hosts</span>
+        <pre><code>curl -fsSL https://raw.githubusercontent.com/osauer/canary/main/install.sh | sh
+# or: brew install osauer/tap/canary
+canary status    # which gateway and account it reached
+canary brief     # what needs attention today
+
+# Claude Desktop
+canary setup claude-desktop
+
+# IBKR statements (for performance, Edge, reconciliation and FX)
+canary setup reporting
+
+# Claude Code plugin
+/plugin marketplace add osauer/canary
+/plugin install canary@canary
+
+# then ask:
+# "How does my IBKR account look today?"</code></pre>
+      </div>
+    </section>
+
+    <section class="wrap section split" aria-labelledby="questions-title">
+      <div>
+        <p class="kicker">Before you start</p>
+        <h2 id="questions-title">Common questions</h2>
+      </div>
+      <div class="canary-answers">
+        <h3>Which brokers does Canary support?</h3>
+        <p>Canary works with Interactive Brokers through a local TWS or IB Gateway session. Market data depends on your IBKR subscriptions. There is also experimental read-only support for Futu and moomoo through OpenD (stocks and ETFs only; no orders). See the <a href="docs/start/moomoo-opend.html">moomoo and Futu guide</a>.</p>
+        <h3>Can Canary submit orders?</h3>
+        <p>Yes, through the optional trading build and its approval checks. Standard downloads cannot send an order, and no MCP tool can in any build. See the <a href="docs/operate/orders.html">order guide</a>.</p>
+        <h3>How does Canary differ from IBKR’s official MCP connector?</h3>
+        <p>IBKR’s hosted connector gives an assistant your account data through the cloud and can draft orders that you submit at IBKR; in its separate Autonomous Trading mode, for eligible accounts, the assistant places orders itself with cash you set aside. Canary runs locally against IB Gateway or TWS and adds a continuous risk engine: rulebook checks, whole-book risk budget, market regime and breadth sensors, Flex reconciliation, FX attribution, Edge reviews and grouped option strategies, all behind an MCP boundary with no tool that sends an order. See <a href="docs/start/comparison.html">Canary vs IBKR’s MCP connector</a>.</p>
+        <h3>Does Canary work with an IBKR account in Hong Kong or Singapore?</h3>
+        <p>Yes. You connect the same way whichever IBKR company holds your account, and the brief, exchange calendars and currencies follow what you hold. See the <a href="docs/start/ibkr-hong-kong-singapore.html">Hong Kong and Singapore guide</a>. Claude may not be offered where you are: in November 2026 Anthropic’s <a href="https://www.anthropic.com/supported-countries">list of supported regions</a> did not include Hong Kong, Macau or mainland China. The CLI and paired app work without it, and other MCP hosts can use the same tools with a model that is available where you are.</p>
+        <h3>Which TWS or IB Gateway settings does Canary need?</h3>
+        <p>Run <code>canary status</code>. Its Gateway setup line names each setting that differs from what Canary needs, in plain words. Canary reads the settings once after each connect and never changes one. See <a href="docs/start/troubleshooting.html">troubleshooting</a>.</p>
+        <h3>How do I connect IBKR statements for performance, Edge and FX?</h3>
+        <p>Run <code>canary setup reporting</code>, or ask Claude to set up Canary broker reporting. Canary opens a local page in your browser on <code>127.0.0.1</code> with the IBKR Activity Flex Query steps, checks your Query ID and token against IBKR, and saves them privately on your machine. The token stays out of chat and off the network. See <a href="docs/start/reporting.html">Set up broker reporting</a>.</p>
+      </div>
+    </section>
+
+    <section class="wrap section split" aria-labelledby="ai-title">
+      <div>
+        <p class="kicker">Build on it</p>
+        <h2 id="ai-title">Building agents <br>on Canary.</h2>
+        <p>Canary gives an agent each figure with its source and age, and holds every order to your rules. Connect Claude Code with two commands, or build your own agent. Canary Desk is built on it, with agents for briefs and analysis.</p>
+        <p>MIT-licensed; the source is on GitHub. There is no sign-up and no telemetry.</p>
+        <a class="text-link" href="docs/start/agentic-trading.html">What an assistant can and cannot do<span class="arrow" aria-hidden="true">→</span></a>
+      </div>
+      <ul class="points">
+        <li><b>Claude Code on your portfolio</b>Ask about exposure or the market regime. Check the trend and relative strength of the symbols you name.</li>
+        <li><b>Agents that run all day</b>Exchange calendars, economic releases and source health tell a long-running agent when to look and what to trust.</li>
+        <li><b>Decisions and orders</b>Your agent prepares decisions and can stage an order in TWS. You send it; Canary checks it against your policy first.</li>
+        <li><b>An assistant cannot send an order</b>The standard build and the MCP tools cannot send an order. An assistant can stage one in TWS, where you press Transmit. MCP cannot change your limits; in Claude Code, the plugin’s hook blocks the commands that can.</li>
+      </ul>
+    </section>
+
+    <section class="wrap section split" aria-labelledby="evidence-title">
+      <div>
+        <p class="kicker">Evidence</p>
+        <h2 id="evidence-title">How missing <br>data is shown.</h2>
+        <p>A figure Canary cannot confirm is never shown as clean. Sources, age and coverage stay beside the figures, so you and your assistant know what to trust.</p>
+      </div>
+      <dl class="states">
+        <div><dt>Fresh</dt><dd>A current reading, with its source and time.</dd></div>
+        <div><dt>Delayed</dt><dd>An older reading, clearly labelled.</dd></div>
+        <div><dt>Incomplete</dt><dd>The available evidence and its gaps, side by side.</dd></div>
+        <div><dt>Unavailable</dt><dd>No invented zero. Decisions that need it wait.</dd></div>
+      </dl>
+    </section>
+
+    <details class="wrap deep-dive ">
+      <summary><span>See the command-line views</span><small>Positions and risk rules, on synthetic accounts</small></summary>
+    <section class="section cli-screens" aria-labelledby="screens-title">
+      <div class="detail-copy">
+        <p class="kicker">From the command line</p>
+        <h2 id="screens-title">What you <br>read each day.</h2>
+        <p>Each figure names its source and its age. Every command can also print JSON for scripts.</p>
+      </div>
+      <figure class="screen terminal-shot">
+        <img src="screens/cli-positions.webp?v=20261212" width="1798" height="1179" alt="Output of canary positions on a synthetic account: holdings with value, day change and exposure" loading="lazy">
+        <figcaption><span><code>canary positions</code></span><span>Synthetic account</span></figcaption>
+      </figure>
+      <figure class="screen terminal-shot">
+        <img src="screens/cli-rules.webp?v=20261212" width="1798" height="904" alt="Output of canary rules on a synthetic account: each risk rule with its reading, band and state" loading="lazy">
+        <figcaption><span><code>canary rules</code></span><span>Synthetic account</span></figcaption>
+      </figure>
+    </section>
+    </details>
+
+    <section class="wrap section detail-screen" aria-labelledby="edge-title">
+      <div class="detail-copy">
+        <p class="kicker">Canary Edge</p>
+        <h2 id="edge-title">Trades compared <br>with holding.</h2>
+        <p>Edge compares every stock and ETF open, add, trim and exit with leaving the position alone over 1, 5 and 20 sessions, and grades closed option positions separately from broker records. It also tracks registered forward tests and replays level rules on past bars.</p>
+        <p>It describes past trades; it does not forecast or recommend.</p>
+      </div>
+    </section>
+
+    <details class="wrap deep-dive ">
+      <summary><span>Check that your limits add up</span><small>Every limit in force, and order limits that follow the account</small></summary>
+    <section class="section split cash-feature" aria-labelledby="policy-title">
+      <div>
+        <p class="kicker">Policy check</p>
+        <h2 id="policy-title">Limits that fit<br>the account.</h2>
+        <p>Canary acts on numbers you set, from rule thresholds to order sizes and cash reserves. It prints every one in force with its source and meaning, and reads them against each other and against your account. Each value that does not fit gets a reason and, where one applies, a suggested fix.</p>
+        <p>Order limits follow the account. The cap on a single order’s value moves with the account’s worth (its net liquidation value), between a floor and a ceiling you set. A temporary larger cap takes one override, which Canary records in its journal.</p>
+        <p>In trading builds, neither that cap nor the short-sale check refuses a protective stop, as long as it sells no more than the stock or ETF you hold, counting your other working sell orders. When you hold fewer shares than one of Canary’s own stops would sell, Canary shrinks or cancels that stop on its own.</p>
+        <p class="note">The check only reads; you change a limit by editing your files. Stops you placed by hand are never changed, and standard downloads send no orders.</p>
+        <a class="text-link" href="docs/understand/policy.html#check-a-policy-for-plausibility">How the policy check works<span class="arrow" aria-hidden="true">→</span></a>
+      </div>
+      <div class="cash-story">
+        <ol class="cash-flow" aria-label="Canary policy commands">
+          <li><span class="kicker">01 · Show</span><b>Every limit in force</b><p><code>canary policy show --explain</code> lists each limit, policy and setting with its value, unit and source. Add a section name to print one part.</p></li>
+          <li><span class="kicker">02 · Check</span><b>What does not add up</b><p><code>canary policy check</code> reads your config, policy files and account against each other, explains each implausible value and suggests a fix where one applies.</p></li>
+          <li><span class="kicker">03 · Ask</span><b>The same report for your assistant</b><p><code>canary_policy_check</code> gives MCP clients the same check. It reads and cannot change a limit.</p></li>
+        </ol>
+      </div>
+    </section>
+    </details>
+
+    <details class="wrap deep-dive ">
+      <summary><span>Watch your list</span><small>Volume turns, the exact call’s quote and entry timing</small></summary>
+    <section class="section split cash-feature" aria-labelledby="setups-title">
+      <div>
+        <p class="kicker">Watchlist and setups</p>
+        <h2 id="setups-title">Watchlist and<br>volume setups.</h2>
+        <p>Keep up to 20 US stocks on one watchlist. Canary compares each completed five-minute bar with comparable earlier sessions and reports when unusual volume is followed by a price that holds or rises.</p>
+        <p>For a setup you want to pursue, it lists the standard calls and reads one dated quote for the exact call you choose. After a fill Canary placed, it checks the entry against later quotes at two points.</p>
+        <p class="note">Setups are observations, not validated signals. Markouts leave out commissions and never replace account P&amp;L. Watchlist edits change local preferences only, and there are no MCP setup tools.</p>
+      </div>
+      <div class="cash-story">
+        <ol class="cash-flow" aria-label="Canary watchlist and setup commands">
+          <li><span class="kicker">01 · Watch</span><b>One list you own</b><p><code>canary watchlist add AAPL</code> keeps a durable list of up to 20 names. Nothing else changes.</p></li>
+          <li><span class="kicker">02 · Observe</span><b>What was watched</b><p><code>canary setups coverage</code> shows each session’s completed bars, evaluation states and missing data.</p></li>
+          <li><span class="kicker">03 · Review</span><b>How the entry held up</b><p><code>canary setups markouts</code> reads the later quotes, and says why any checkpoint was missed.</p></li>
+        </ol>
+      </div>
+    </section>
+    </details>
+
+    <details class="wrap deep-dive ">
+      <summary><span>Research borrowing and short interest</span><small>Dated fees, liquidity and FINRA reports</small></summary>
+    <section class="section split cash-feature" aria-labelledby="borrow-title">
+      <div>
+        <p class="kicker">Borrowing research</p>
+        <h2 id="borrow-title">The cost of borrowing,<br>with its date.</h2>
+        <p>Compare borrowing fees, price and liquidity for the stocks you name. Screen IBKR’s US borrowing feed for names that stay expensive, and rank FINRA’s reported short positions by size and days to cover.</p>
+        <p>Your assistant reads the same results through read-only MCP tools. Filters apply before the result limit, and each row keeps its source date.</p>
+        <p class="note">Borrowing fees are a cost to borrowers, not a lender’s yield. Short interest comes from a twice-monthly report and does not track live positions. Percentage of free float is not available.</p>
+      </div>
+      <div class="cash-story">
+        <ol class="cash-flow" aria-label="Canary borrowing research commands">
+          <li><span class="kicker">01 · Name</span><b>Your stocks first</b><p><code>canary lending rates</code> and <code>canary lending market</code> for the symbols you list.</p></li>
+          <li><span class="kicker">02 · Screen</span><b>Beyond your book</b><p><code>canary lending screen</code> finds borrowing that stays expensive across source dates.</p></li>
+          <li><span class="kicker">03 · Report</span><b>Reported short interest</b><p><code>canary short-interest screen</code> with listed-only, price, liquidity and days-to-cover filters.</p></li>
+        </ol>
+      </div>
+    </section>
+    </details>
+
+    <details class="wrap deep-dive ">
+      <summary><span>Plan surplus cash</span><small>A reserve that follows the account, and no bill buys while you borrow</small></summary>
+    <section class="section split cash-feature" aria-labelledby="sweep-title">
+      <div>
+        <p class="kicker">Cash sweep</p>
+        <h2 id="sweep-title">Planning<br>surplus cash.</h2>
+        <p>Canary plans short-dated government bills for surplus cash in the currency you hold. It keeps commitments and a cash reserve ahead of new purchases, and the reserve follows the account’s net liquidation value and planned needs.</p>
+        <p>Before any purchase, the plan shows the bill’s order minimum, the fee bounds and the estimated gain after spread, fees and the cash interest you give up. Each purchase stays between a minimum and a maximum size, so none is too small to earn back its commission. You choose which currency comes first.</p>
+        <p>Canary makes the plan and checks the cash, bill, price, fees and authority; Canary Desk, if you use it, shows the plan. Each order needs your confirmation or an explicitly pre-authorised sweep with limits and a veto window.</p>
+        <p class="note">Off by default. Turning it on needs calibrated reserves in your policy and current settlement records. Bills can lose value if sold before maturity.</p>
+        <a class="text-link" href="docs/operate/cash.html#cash-sweep">Read the sweep controls<span class="arrow" aria-hidden="true">→</span></a>
+      </div>
+      <div class="cash-story">
+        <ol class="cash-flow" aria-label="Canary cash sweep checks">
+          <li><span class="kicker">01 · Evidence</span><b>What cash is usable?</b><p>Settled cash per currency, current enough to include confirmed trades, after commitments and reserves. While any currency is borrowed, bill buys wait, since a bill would earn less than the margin interest on that loan.</p></li>
+          <li><span class="kicker">02 · Review</span><b>Which bill, and is it worth it?</b><p>A same-currency bill and its maturity. The broker previews price and fees, and the plan shows the net gain over holding cash.</p></li>
+          <li><span class="kicker">03 · Authority</span><b>Within your policy</b><p>Confirm the order or use the scoped authority you have granted. Missing evidence holds it.</p></li>
+        </ol>
+      </div>
+    </section>
+    </details>
+    <details class="wrap deep-dive ">
+      <summary><span>Understand currency effects</span><small>Statement-backed attribution</small></summary>
+    <section class="section split fx-feature" aria-labelledby="fx-title">
+      <div>
+        <p class="kicker">Statement-backed FX</p>
+        <h2 id="fx-title">The currency<br>effect on P&amp;L.</h2>
+        <p>FX contribution measures how currency moves affect your P&amp;L in the account’s base currency. It covers the day, week, month and year to date, from completed broker statements.</p>
+      </div>
+      <div class="fx-explanation">
+        <div class="fx-bridge" aria-label="FX contribution plus other profit and loss equals portfolio value change after external cash flows">
+          <span><b>FX contribution</b>Currency effect</span><span class="operator" aria-hidden="true">+</span><span><b>Other P&amp;L</b>Prices, income and fees</span><span class="operator" aria-hidden="true">=</span><span><b>Portfolio change</b>After external cash flows</span>
+        </div>
+        <p><code>canary reporting fx --json</code> and <code>canary_reporting_fx</code> return the same result. Missing days stay visible, and an incomplete period shows no total. This is valuation attribution, kept apart from realised Forex lot P&amp;L.</p>
+        <a class="text-link" href="docs/start/reporting.html#fx-contribution">How FX is measured<span class="arrow" aria-hidden="true">→</span></a>
+      </div>
+    </section>
+    </details>
+    <details class="wrap deep-dive ">
+      <summary><span>Read lending income</span><small>Dated loans and earned fees</small></summary>
+    <section class="section split lending-feature" aria-labelledby="lending-title">
+      <div>
+        <p class="kicker">Lending observations</p>
+        <h2 id="lending-title">Lending income,<br>from statements.</h2>
+        <p>Canary reads managed stock loans and customer net fees from retained IBKR statements. Positions on loan carry a dated annotation, and the fee history opens on request.</p>
+        <p><code>canary lending fees --json</code> and <code>canary_lending_fees</code> return the same bounded, read-only history. Missing sections, partial periods and a complete record of zero earnings stay distinct.</p>
+        <p class="note">Fees stay separate from account P&amp;L, because how they tie to payouts and P&amp;L has not been confirmed. An account needs a statement report that contains lending data before this shows anything.</p>
+        <a class="text-link" href="docs/understand/edge.html#stock-lending-income">How lending is reported<span class="arrow" aria-hidden="true">→</span></a>
+      </div>
+      <figure class="lending-ledger"><div class="ledger">
+<svg class="lending-wide" xmlns="http://www.w3.org/2000/svg" width="1040" height="650" viewBox="0 0 1040 650" role="img" aria-labelledby="lending-diagram-title lending-desc">
+<title id="lending-diagram-title">Lending, with the evidence attached</title>
+<desc id="lending-desc">A broker statement supplies dated shares-on-loan records and a net-fee ledger. Lending income is shown separately, without adding it again to broker profit and loss. This is a reporting diagram, not account data.</desc>
+<defs>
+<linearGradient id="lending-paper" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#333B45"/><stop offset="1" stop-color="#262A33"/></linearGradient>
+<pattern id="lending-grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#FFF1E5" stroke-opacity=".035"/></pattern>
+</defs>
+<rect width="1040" height="650" fill="url(#lending-paper)"/>
+<rect width="1040" height="650" fill="url(#lending-grid)"/>
+<g fill="#FFF1E5">
+<text x="52" y="58" font-size="17" letter-spacing="2.1" fill="#C9BEB3">LENDING / BROKER EVIDENCE</text>
+<text x="52" y="118" class="serif" font-size="48">The record behind the income.</text>
+<path d="M52 152H988" stroke="#FFF1E5" stroke-opacity=".22"/>
+<g transform="translate(52 190)">
+<path d="M0 0H31L44 13V59H0Z" stroke="#E8C66F" stroke-width="2" fill="none"/>
+<path d="M30 1V14H43M10 26H33M10 35H33M10 44H25" stroke="#E8C66F" stroke-width="2" fill="none"/>
+<text x="66" y="20" font-size="24">IBKR statement</text>
+<text x="66" y="51" font-size="19" fill="#C9BEB3">Reporting date + coverage</text>
+</g>
+<path d="M400 220H512M512 220V301M272 301H772" fill="none" stroke="#4FC3C9" stroke-width="2"/>
+<circle cx="512" cy="220" r="4" fill="#4FC3C9"/>
+<path d="M272 301V326M772 301V326" stroke="#4FC3C9" stroke-width="2"/>
+<g transform="translate(52 326)">
+<rect width="440" height="160" fill="#FFF1E5" fill-opacity=".04" stroke="#FFF1E5" stroke-opacity=".25"/>
+<rect width="3" height="160" fill="#E8C66F"/>
+<text x="24" y="38" font-size="17" letter-spacing="1.7" fill="#E8C66F">SHARES ON LOAN</text>
+<text x="24" y="83" class="serif" font-size="32">The dated position</text>
+<path d="M24 105H416" stroke="#FFF1E5" stroke-opacity=".18"/>
+<text x="24" y="137" font-size="18" fill="#C9BEB3">Quantity · collateral · broker date</text>
+</g>
+<g transform="translate(552 326)">
+<rect width="436" height="160" fill="#FFF1E5" fill-opacity=".04" stroke="#FFF1E5" stroke-opacity=".25"/>
+<rect width="3" height="160" fill="#4FC3C9"/>
+<text x="24" y="38" font-size="17" letter-spacing="1.7" fill="#4FC3C9">NET FEE HISTORY</text>
+<text x="24" y="83" class="serif" font-size="32">The earned-fee ledger</text>
+<path d="M24 105H412" stroke="#FFF1E5" stroke-opacity=".18"/>
+<text x="24" y="137" font-size="18" fill="#C9BEB3">Value date · currency · signed net fee</text>
+</g>
+<path d="M52 537H988" stroke="#FFF1E5" stroke-opacity=".22"/>
+<circle cx="64" cy="577" r="12" fill="none" stroke="#4FC3C9" stroke-width="1.5"/>
+<path d="m59 577 4 4 7-9" fill="none" stroke="#4FC3C9" stroke-width="1.5"/>
+<text x="92" y="585" font-size="24">Visible income. Kept apart from broker P&amp;L.</text>
+<text x="52" y="622" font-size="16" fill="#C9BEB3">REPORTING ONLY</text>
+<text x="988" y="622" text-anchor="end" font-size="16" fill="#C9BEB3">Participation stays with IBKR</text>
+</g>
+</svg>
+<svg class="lending-narrow" xmlns="http://www.w3.org/2000/svg" width="520" height="700" viewBox="0 0 520 700" role="img" aria-labelledby="lending-title-m lending-desc-m">
+<title id="lending-title-m">Lending, with the evidence attached</title>
+<desc id="lending-desc-m">A broker statement supplies dated shares-on-loan records and a net-fee ledger. Lending income is shown separately, without adding it again to broker profit and loss. This is a reporting diagram, not account data.</desc>
+<defs><linearGradient id="lending-paper-m" x2="1" y2="1"><stop stop-color="#333B45"/><stop offset="1" stop-color="#262A33"/></linearGradient><pattern id="lending-grid-m" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M26 0H0V26" fill="none" stroke="#FFF1E5" stroke-opacity=".035"/></pattern></defs>
+<rect width="520" height="700" fill="url(#lending-paper-m)"/><rect width="520" height="700" fill="url(#lending-grid-m)"/>
+<g fill="#FFF1E5">
+<text x="30" y="45" font-size="16" letter-spacing="1.6" fill="#C9BEB3">LENDING / BROKER EVIDENCE</text>
+<text x="30" y="95" class="serif" font-size="37">The record behind</text>
+<text x="30" y="136" class="serif" font-size="37">the income.</text>
+<path d="M30 161H490" stroke="#FFF1E5" stroke-opacity=".22"/>
+<g transform="translate(30 191)">
+<path d="M0 0H29L41 12V55H0Z" stroke="#E8C66F" stroke-width="2" fill="none"/>
+<path d="M28 1V13H40M9 25H31M9 34H31M9 43H23" stroke="#E8C66F" stroke-width="2" fill="none"/>
+<text x="63" y="19" font-size="24">IBKR statement</text>
+<text x="63" y="48" font-size="18" fill="#C9BEB3">Reporting date + coverage</text>
+</g>
+<path d="M260 257V286" stroke="#4FC3C9" stroke-width="2"/>
+<circle cx="260" cy="275" r="4" fill="#4FC3C9"/>
+<g transform="translate(30 292)">
+<rect width="460" height="130" fill="#FFF1E5" fill-opacity=".04" stroke="#FFF1E5" stroke-opacity=".25"/><rect width="3" height="130" fill="#E8C66F"/>
+<text x="20" y="30" font-size="16" letter-spacing="1.5" fill="#E8C66F">SHARES ON LOAN</text>
+<text x="20" y="72" class="serif" font-size="30">The dated position</text>
+<path d="M20 90H440" stroke="#FFF1E5" stroke-opacity=".18"/>
+<text x="20" y="115" font-size="18" fill="#C9BEB3">Quantity · collateral · broker date</text>
+</g>
+<g transform="translate(30 439)">
+<rect width="460" height="130" fill="#FFF1E5" fill-opacity=".04" stroke="#FFF1E5" stroke-opacity=".25"/><rect width="3" height="130" fill="#4FC3C9"/>
+<text x="20" y="30" font-size="16" letter-spacing="1.5" fill="#4FC3C9">NET FEE HISTORY</text>
+<text x="20" y="72" class="serif" font-size="30">The earned-fee ledger</text>
+<path d="M20 90H440" stroke="#FFF1E5" stroke-opacity=".18"/>
+<text x="20" y="115" font-size="18" fill="#C9BEB3">Value date · currency · signed net fee</text>
+</g>
+<path d="M30 598H490" stroke="#FFF1E5" stroke-opacity=".22"/>
+<text x="30" y="632" font-size="21">Visible income.</text>
+<text x="30" y="660" font-size="21">Kept apart from broker P&amp;L.</text>
+<text x="30" y="688" font-size="15" fill="#C9BEB3">Reporting only · Participation stays with IBKR</text>
+</g>
+</svg>
+</div></figure>
+    </section>
+    </details>
+    <section class="wrap section detail-screen" aria-labelledby="arch-title">
+      <div class="detail-copy">
+        <p class="kicker">Architecture</p>
+        <h2 id="arch-title">One daemon <br>behind every surface.</h2>
+        <p>The daemon holds the broker connection, the evidence, your rules and the order journal. Everything else is an adapter over the same typed results.</p>
+        <p>It starts when asked, runs under launchd on macOS so quitting a terminal or app does not stop it, and exits after 15 idle minutes. Status stays responsive while the broker is slow, and after <code>canary stop</code> it stays down until you restart it.</p>
+      </div>
+      <div class="arch" role="img" aria-label="The shell, an AI assistant, a paired phone and your own Go code all talk to one canary daemon over a local socket. The daemon talks to IB Gateway or TWS and to public data sources.">
+        <div class="arch-row">
+          <div class="arch-node"><b>Your shell</b><span>Every command, with JSON</span></div>
+          <div class="arch-node"><b>Your AI assistant</b><span>MCP tools</span></div>
+          <div class="arch-node"><b>Your phone</b><span>Paired app, opt-in alerts</span></div>
+          <div class="arch-node"><b>Your Go code</b><span>Daemon client and test kit</span></div>
+        </div>
+        <div class="arch-link"><span>local socket</span></div>
+        <div class="arch-core"><b>canary daemon</b><span>Broker connection · evidence · rules · proposals · order journal</span></div>
+        <div class="arch-link"><span>your machine</span></div>
+        <div class="arch-row two">
+          <div class="arch-node"><b>IB Gateway or TWS</b><span>Your broker session</span></div>
+          <div class="arch-node"><b>Public sources</b><span>Economic releases, Nasdaq feeds, borrow-fee files, FINRA reports</span></div>
+        </div>
+      </div>
+    </section>
+
+    <details class="wrap deep-dive ">
+      <summary><span>Browse the full feature set</span><small>Market context, reporting, rules and integrations</small></summary>
+    <section class="section features" aria-labelledby="features-title">
+      <div class="features-head"><p class="kicker">Full features</p><h2 id="features-title">What’s inside.</h2></div>
+      <div class="features-grid four">
+      <div class="feature-group"><h3>Account and statements</h3><ul><li><b>Positions and option strategies</b>Stocks, bonds and option spreads, collars and covered calls grouped under trader names, with off-hours US option estimates.</li><li><b>Statement reconciliation</b>Returns and holdings checked against IBKR Activity Flex statements, with missing days kept visible.</li><li><b>Local statement setup</b><code>canary setup reporting</code> opens a local browser page so your Flex token never enters chat.</li><li><b>FX and stock lending</b>Statement-backed currency effect on P&amp;L and dated net fees from lent shares, kept separate from broker P&amp;L.</li><li><b>Canary Edge</b>Stock and ETF trades compared with holding over 1, 5 and 20 sessions, closed option reviews and registered forward tests.</li></ul></div>
+      <div class="feature-group"><h3>Market and research</h3><ul><li><b>Market regime and gamma</b>Eight readings across VIX, breadth, credit, funding, the yen and SPX dealer gamma, gated by four stress witnesses.</li><li><b>Breadth and session read</b>S&amp;P 500 names above their 50- and 200-day averages, plus today’s US session compared with yesterday’s.</li><li><b>Option chains and borrow screens</b>Option chain reads, dated borrowing fees with liquidity, and FINRA short-interest screens.</li><li><b>Watchlist and setups</b>Up to 20 US stocks watched on completed bars for volume turns, with entry markouts on fills Canary placed.</li><li><b>Calendars and events</b>US extended and overnight windows, European and Asian exchanges, economic releases, halts and Reg SHO lists.</li></ul></div>
+      <div class="feature-group"><h3>Risk and orders</h3><ul><li><b>Risk rulebook</b>20 rules checking concentration, margin, expiry, earnings and drawdown every minute.</li><li><b>Whole-book risk budget</b>Loss room measured by historical simulation, with reduction plans when the book exceeds its budget.</li><li><b>Policy check</b>Every active limit printed with its source, and checked against your other limits and account size.</li><li><b>TWS order staging</b>Stage a limit day order for a stock, an ETF or a single option contract in TWS, checked against your limits; you press Transmit.</li><li><b>Cash sweep plans</b>Short-dated government bills for surplus cash after reserves, off by default and paused while any currency is borrowed.</li><li><b>Opt-in trading build</b>Separate binary for confirmed or device-armed execution, with automatic stop shrinking when held shares drop.</li></ul></div>
+      <div class="feature-group"><h3>Surfaces and install</h3><ul><li><b>MCP for AI assistants</b>Local stdio server for Claude Desktop (<code>.mcpb</code> bundle), the Claude Code plugin, Cursor, Zed and Continue.</li><li><b>Command line and Homebrew</b>One signed binary for macOS and Linux via <code>install.sh</code> or Homebrew, with <code>--json</code> on every data command.</li><li><b>Paired phone app</b>Local web app with QR pairing, live portfolio updates, optional relay access and redacted push alerts.</li><li><b>Go TWS library</b>Pure-Go TWS wire client (<code>pkg/ibkr</code>), loopback simulator (<code>twssim</code>) and daemon client under <code>github.com/osauer/canary/v4</code>.</li><li><b>moomoo and Futu</b>Experimental read-only stock, ETF and market reads through local OpenD.</li></ul></div>
+      </div>
+    </section>
+    </details>
+
+    <details class="wrap deep-dive ">
+      <summary><span>Use the Go library</span><small>Native protocol access and a code example</small></summary>
+    <section class="section install-row" aria-labelledby="go-title">
+      <div>
+        <p class="kicker">Go library</p>
+        <h2 id="go-title">The TWS protocol <br>in Go.</h2>
+        <p><code>pkg/ibkr</code> speaks the TWS wire protocol itself. It needs no vendor SDK and redistributes no Interactive Brokers code.</p>
+        <p>To read a running Canary from your own program, import <code>pkg/canary</code>. <code>canarytest</code> serves it on a temporary socket for your tests.</p>
+        <a class="text-link" href="https://pkg.go.dev/github.com/osauer/canary/v4/pkg/ibkr">Go API reference<span class="arrow" aria-hidden="true">↗</span></a>
+      </div>
+      <div class="terminal">
+        <span class="terminal-label">An account summary over the TWS protocol</span>
+        <pre><code>cfg := ibkr.DefaultConfig()
+cfg.Port = 4002 // Gateway, paper account
+
+conn := ibkr.NewConnector(&amp;ibkr.ConnectorConfig{
+    PreferredClientID: 17,
+    BaseConfig:        cfg,
+})
+if err := conn.Start(ctx); err != nil {
+    return err
+}
+defer conn.Stop()
+
+summary, err := conn.RequestAccountSummary(ctx, 5*time.Second)
+if err != nil {
+    return err
+}
+fmt.Println(summary.AccountID)</code></pre>
+      </div>
+    </section>
+    </details>
+
+
+    <section class="wrap section handbook" aria-labelledby="handbook-title">
+      <div>
+        <p class="kicker">Documentation</p>
+        <h2 id="handbook-title">Handbook &amp; reference</h2>
+        <a class="text-link" href="docs/">Open the handbook<span class="arrow" aria-hidden="true">→</span></a>
+        <p class="note">Canary Desk is the private workspace built on this engine. <a href="/desk/">See Canary Desk</a>.</p>
+      </div>
+      <div class="guide-links">
+        <a href="docs/start/hosts.html">Connect an MCP host</a>
+        <a href="docs/start/comparison.html">Canary vs IBKR’s official connector</a>
+        <a href="docs/start/reporting.html">Set up broker reporting</a>
+        <a href="docs/start/your-llm.html">Connect the LLM you already use</a>
+        <a href="docs/start/agentic-trading.html">Agentic trading</a>
+        <a href="docs/start/ibkr-hong-kong-singapore.html">Hong Kong and Singapore accounts</a>
+        <a href="docs/start/moomoo-opend.html">moomoo and Futu (experimental)</a>
+        <a href="docs/start/first-session.html">Your first session</a>
+        <a href="canary-remote/">Remote access</a>
+        <a href="docs/reference/mcp-tools.html">MCP tool reference</a>
+        <a href="docs/reference/cli.html">CLI reference</a>
+        <a href="docs/internals/go-client.html">Go TWS API library</a>
+        <a href="https://pkg.go.dev/github.com/osauer/canary/v4/pkg/ibkr">Go API reference</a>
+        <a href="docs/internals/architecture.html">Architecture</a>
+        <a href="docs/understand/policy.html">Trading policy</a>
+        <a href="docs/internals/storage.html">Storage</a>
+        <a href="docs/understand/sensors.html">Sensors and rulebook</a>
+        <a href="docs/understand/sensors.html#rulebook">Trading rulebook</a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap site-footer">
+    <div class="footer-top">
+      <nav class="footer-links" aria-label="Canary links and profiles">
+        <a href="https://github.com/osauer/canary/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="feedback/">Feedback</a>
+        <a href="https://github.com/osauer/canary/blob/main/PRIVACY.md">Privacy</a>
+        <a href="https://github.com/osauer/canary/blob/main/SECURITY.md">Security</a>
+        <a class="external gh-link" href="https://github.com/osauer/canary"><svg class="gh" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>GitHub</a>
+        <a class="li-link external" href="https://www.linkedin.com/in/osauer/"><svg class="li" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.36V9h3.41v1.56h.05c.47-.9 1.63-1.85 3.36-1.85 3.6 0 4.27 2.37 4.27 5.45v6.29zM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0z"/></svg>LinkedIn</a>
+      </nav>
+    </div>
+    <fieldset class="theme-control" data-theme-control hidden><legend>Colour theme</legend><label><input type="radio" name="theme" value="system" checked><span>System</span></label><label><input type="radio" name="theme" value="dark"><span>Dark</span></label><label><input type="radio" name="theme" value="light"><span>Light</span></label></fieldset>
+    <div class="footer-bottom"><p>Personal projects, unaffiliated with any employer or with Interactive Brokers. IBKR, TWS and IB Gateway are Interactive Brokers trademarks. No investment advice.</p><span>osauer.dev</span></div>
+  </footer>
+</body>
+</html>

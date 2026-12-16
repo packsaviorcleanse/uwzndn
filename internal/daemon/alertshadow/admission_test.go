@@ -1,0 +1,51 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+// Copyright (c) 2026 Oliver Sauer
+// SPDX-License-Identifier: MIT
+
+package alertshadow
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/osauer/canary/v4/internal/rpc"
+)
+
+func alertShadowTestBrokerScope(t *testing.T) alertShadowBrokerScope {
+	t.Helper()
+	scope, err := newAlertShadowBrokerScope(brokerStateScope{Account: "DU-SHADOW", Mode: rpc.AccountModePaper})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return scope
+}
+
+func TestAlertProducerWaitingForWriterHonorsCancellation(t *testing.T) {
+	c := newAlertShadowComposer(&alertEpisodeRegistry{})
+	input := alertShadowDataHealthInput{AsOf: time.Now().UTC(), Scope: alertShadowTestBrokerScope(t)}
+	c.mu.Lock()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.ObserveDataHealth(ctx, input)
+		done <- err
+	}()
+	cancel()
+	select {
+	case err := <-done:
+		c.mu.Unlock()
+		if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "wait for alert producer") {
+			t.Fatalf("cancelled admission did not identify lock contention: %v", err)
+		}
+	case <-time.After(250 * time.Millisecond):
+		c.mu.Unlock()
+		<-done
+		t.Fatal("cancelled producer remained blocked behind another writer")
+	}
+	if len(c.scopes) != 0 {
+		t.Fatal("cancelled admission mutated producer state")
+	}
+}

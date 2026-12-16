@@ -1,0 +1,983 @@
+<!-- 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh -->
+<!doctype html>
+<!-- Copyright (c) 2026 Oliver Sauer
+     SPDX-License-Identifier: MIT -->
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0c0c0e">
+    <title>Canary</title>
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+    <link rel="apple-touch-icon" href="/icon-192.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/styles.css?v=ios-20260905">
+  </head>
+  <body>
+    <main class="shell">
+      <div class="app-scroll" id="appScroll">
+      <header class="app-header">
+        <div class="brand-block">
+          <img class="brand-mark" src="/icon-192.png" width="28" height="28" alt="" aria-hidden="true">
+          <div class="brand-copy">
+            <h1 aria-label="Canary"><span>Canary</span></h1>
+          </div>
+        </div>
+        <div class="session-chip" aria-live="polite">
+          <span class="market-strip__pulse" id="marketStateDot" role="img" aria-label="Market session status" title="Market session status"></span>
+          <label class="market-strip__selector">
+            <select id="marketSelect" aria-label="Market calendar">
+              <option value="us">US</option>
+              <option value="us-options">US opt.</option>
+              <option value="de">Xetra</option>
+            </select>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m7.5 9.5 4.5 4.5 4.5-4.5"></path>
+            </svg>
+          </label>
+          <span class="market-strip__phase" id="sessionPhase">Syncing</span>
+        </div>
+        <div class="app-dataplate">
+          <b id="accountLabel">--</b>
+          <span class="trading-env-pill" id="tradingEnvPill">--</span>
+        </div>
+        <button class="icon-button account-privacy-toggle" id="accountPrivacyToggle" type="button" aria-label="Show account values" aria-pressed="false" title="Show account values">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 12s3.4-6 9-6 9 6 9 6-3.4 6-9 6-9-6-9-6Z"></path>
+            <circle cx="12" cy="12" r="2.6"></circle>
+          </svg>
+        </button>
+        <button class="icon-button app-settings-button" id="settingsButton" type="button" aria-label="Open Settings" aria-pressed="false" title="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"></path>
+          </svg>
+        </button>
+      </header>
+
+      <section class="market-strip" aria-live="polite">
+        <div class="market-strip__quotes" id="marketQuoteStrip" aria-label="Market quotes"></div>
+        <div class="market-strip__side sr-only">
+          <p class="status-banner" id="connectionLine">Waiting for official market calendar</p>
+          <span class="status-dot" id="statusDot" aria-label="app connection status"></span>
+        </div>
+      </section>
+
+      <section class="banner-stack" id="bannerStack" aria-live="polite" hidden>
+        <div class="source-banner" id="snapshotErrorBanner" role="status" hidden>
+          <span>Snapshot issue</span>
+          <b id="snapshotErrorText">--</b>
+        </div>
+      </section>
+
+      <section class="pairing" id="pairingPanel" hidden>
+        <div class="pairing__body">
+          <div>
+            <h2>Pair this device</h2>
+            <p id="pairingText">Completing secure pairing with the Mac.</p>
+          </div>
+          <button id="retryAuthButton" type="button">Retry</button>
+        </div>
+      </section>
+
+      <section class="tab-panels" id="tabPanels" hidden>
+      <section class="dashboard tab-panel" id="dashboard" data-tab-panel="monitor" role="tabpanel" aria-labelledby="tabMonitor">
+        <header class="workspace-heading workspace-heading--tab sr-only" aria-labelledby="monitorWorkspaceTitle">
+          <div class="workspace-heading__intro">
+            <h2 id="monitorWorkspaceTitle">Monitor</h2>
+          </div>
+        </header>
+        <details class="panel account-disclosure">
+          <summary>Account</summary>
+          <article class="panel account-panel" id="accountPanel" aria-label="Account and risk">
+            <div class="account-metrics">
+              <div class="account-primary">
+                <span>Net Liq</span>
+                <strong id="netLiquidation">--</strong>
+              </div>
+              <div class="account-primary">
+                <span>Buying Power</span>
+                <strong id="buyingPower">--</strong>
+              </div>
+              <div class="account-primary">
+                <span>Daily P/L</span>
+                <strong id="dailyPnl">--</strong>
+                <small id="dailyPnlPct">--</small>
+              </div>
+            </div>
+            <div class="account-panel__top">
+              <button class="panel-chevron account-overview-toggle" id="accountOverviewToggle" type="button" aria-expanded="false" aria-controls="accountOverviewDetail">
+                Show detail
+              </button>
+              <span class="account-panel__freshness" id="accountAsOf">--</span>
+            </div>
+            <div class="account-overview-detail" id="accountOverviewDetail" hidden>
+              <div class="account-risk-strip">
+                <div class="account-risk-item">
+                  <span>Net $ Delta</span>
+                  <b id="accountRiskDelta">--</b>
+                </div>
+                <div class="account-risk-item">
+                  <span>Theta/day</span>
+                  <b id="accountRiskTheta">--</b>
+                </div>
+                <div class="account-risk-item">
+                  <span>FX 1%</span>
+                  <b id="accountRiskFx">--</b>
+                </div>
+                <button class="account-risk-item account-risk-item--button" id="accountLargestExposureToggle" type="button" aria-expanded="false" aria-controls="accountLargestExposurePanel">
+                  <span>Largest exposure</span>
+                  <b id="accountLargestExposureLabel">--</b>
+                </button>
+              </div>
+              <div class="account-exposure-panel" id="accountLargestExposurePanel" hidden>
+                <div class="exposure-list" id="accountLargestExposureList"></div>
+              </div>
+            </div>
+            <span class="sr-only" id="cushion">--</span>
+          </article>
+        </details>
+        <article class="panel brief-panel" id="briefPanel" hidden>
+          <div class="source-inline brief-source" id="briefSourceBanner" role="status" hidden></div>
+          <details class="brief-disclosure" id="briefDisclosure">
+            <summary class="panel-head">
+              <span>Daily brief</span>
+              <span class="panel-time" id="briefAsOf">--</span>
+            </summary>
+            <div class="brief-sections" id="briefSections"></div>
+          </details>
+        </article>
+        <article class="panel signal-panel signal-panel--combined" id="signalPanel">
+          <div class="panel-head signal-panel__freshness">
+            <span class="sr-only">Market &amp; Portfolio</span>
+            <span class="panel-time-group">
+              <span class="panel-time" id="regimeAsOf" title="Market regime freshness">--</span>
+              <span class="panel-time-sep" aria-hidden="true">·</span>
+              <span class="panel-time" id="stressAsOf" title="Portfolio stress freshness">--</span>
+            </span>
+          </div>
+          <div class="pd-placard pd-depth-link" id="moversPlacard" role="button" tabindex="0" aria-controls="positionsTab" aria-label="Open positions" hidden>Daily P/L by name</div>
+          <div class="pd-movers pd-depth-link" id="moversRow" role="button" tabindex="0" aria-controls="positionsTab" aria-label="Open positions" hidden></div>
+          <div class="pd-tile pd-master" id="masterAnnunciator" role="group" aria-label="Master annunciator">
+            <span class="pd-tile__bar" aria-hidden="true"></span>
+            <b class="pd-master__legend" id="marketRegime">--</b>
+            <p class="pd-master__sub" id="marketRegimeSummary">Regime read</p>
+          </div>
+          <div class="pd-lamptest" id="lampTest">
+            <button class="pd-lamptest__stamp" id="lampTestButton" type="button" aria-haspopup="dialog">
+              <span class="source-details-label sr-only">Data sources</span>
+              <span id="lampTestStamp">Last snapshot --</span>
+            </button>
+            <span class="pd-hold" aria-hidden="true">Hold to test</span>
+          </div>
+          <dialog class="app-dialog app-dialog--lamptest" id="lampTestDialog" aria-labelledby="lampTestDialogTitle">
+            <div class="app-dialog__head">
+              <b id="lampTestDialogTitle">Data sources</b>
+              <button class="app-dialog__close" id="lampTestDialogClose" type="button">Close</button>
+            </div>
+            <div class="app-dialog__body">
+              <section aria-labelledby="dataHealthHeading">
+                <div class="pd-placard" id="dataHealthHeading">Data supplied by Canary</div>
+                <p id="dataHealthSummary">Awaiting Canary's report.</p>
+                <p id="dataHealthReceipt"></p>
+                <button id="dataHealthReload" type="button">Reload report</button>
+                <div id="dataHealthSources"></div>
+              </section>
+              <section class="alert-authority" id="alertAuthoritySection" aria-labelledby="alertAuthorityHeading">
+                <div class="pd-placard pd-placard--row">
+                  <span id="alertAuthorityHeading">Source coverage</span>
+                  <span class="pd-chip" id="alertAuthorityState">Unknown</span>
+                </div>
+                <p class="alert-authority__summary" id="alertCoverageSummary">Alert authority has not initialized yet.</p>
+                <p class="alert-authority__times" id="alertSourceTimes" hidden></p>
+                <div class="alert-authority__sources" id="alertSourceList"></div>
+                <div class="pd-placard">Delivery</div>
+                <div class="alert-authority__delivery">
+                  <b id="alertDeliveryHealth">unavailable</b>
+                  <p id="alertDeliveryAcceptance">No push-service acceptance is recorded. Phone display and reading are not known.</p>
+                </div>
+              </section>
+              <div class="pd-placard">Daily broker report</div>
+              <section class="reconciliation-card" id="reconciliationCard" data-state="unavailable" aria-labelledby="reconciliationHeading">
+                <div class="reconciliation-card__head">
+                  <b id="reconciliationHeading">Latest report check</b>
+                  <span class="pd-chip reconciliation-card__state" id="reconciliationState">Unavailable</span>
+                </div>
+                <p class="reconciliation-card__summary" id="reconciliationSummary">Canary has not checked the latest IBKR report yet.</p>
+                <p class="reconciliation-card__meta" id="reconciliationMeta"></p>
+                <div class="reconciliation-card__actions">
+                  <button class="text-button" id="reconciliationCheckButton" type="button" disabled>Check again</button>
+                  <p class="governance-action-status" id="reconciliationCheckStatus" role="status"></p>
+                </div>
+              </section>
+            </div>
+          </dialog>
+          <div class="pd-placard pd-placard--row">
+            <span>Portfolio</span>
+            <button class="signal-half__toggle" id="stressDetailToggle" type="button" aria-expanded="false" aria-controls="stressDetailPanel">
+              Show detail
+            </button>
+          </div>
+          <div class="pd-grid" id="deskGrid">
+            <div class="pd-tile pd-tile--sheet stress-rules" id="stressRulesCard" role="button" tabindex="0" aria-haspopup="dialog" aria-label="Rules checklist" hidden>
+              <span class="pd-tile__bar" aria-hidden="true"></span>
+              <i class="pd-tile__dot" id="stressRulesInfoDot" hidden aria-hidden="true"></i>
+              <div class="stress-rules__head">
+                <span class="pd-tile__legend">Rules</span>
+              </div>
+              <b class="pd-tile__cap" id="stressRulesState">--</b>
+              <div class="pd-tile__fig" id="stressRulesCounts">--</div>
+            </div>
+            <div class="pd-tile pd-tile--sheet" id="protectionTile" role="button" tabindex="0" aria-haspopup="dialog" aria-label="Protection">
+              <span class="pd-tile__bar" aria-hidden="true"></span>
+              <span class="pd-tile__legend">Protection</span>
+              <b class="pd-tile__cap" id="protectionTileState">--</b>
+              <div class="pd-tile__fig" id="protectionTileCounts">--</div>
+            </div>
+            <div class="pd-tile signal-half--stress stress-hero" id="stressHero" role="group" aria-label="Portfolio stress">
+              <span class="pd-tile__bar" aria-hidden="true"></span>
+              <span class="pd-tile__legend">Stress</span>
+              <b class="pd-tile__cap" id="stressSeverity">--</b>
+              <div class="pd-tile__fig">
+                <div class="stress-hero__copy">
+                  <b id="stressAction">--</b>
+                  <p id="stressSummary">Waiting for stress snapshot.</p>
+                </div>
+              </div>
+            </div>
+            <div class="pd-tile" id="deltaTile" role="group" aria-label="Net dollar delta">
+              <span class="pd-tile__bar" aria-hidden="true"></span>
+              <span class="pd-tile__legend">Net $ Delta</span>
+              <div class="pd-tile__fig delta-tile__lead" id="deltaTileLead">--</div>
+              <div class="pd-tile__fig delta-tile__sub" id="deltaTileSub">--</div>
+            </div>
+          </div>
+          <!-- Desk detail expands directly under its own grid. -->
+          <div class="signal-detail-col detail-panel detail-panel--dark" id="stressDetailPanel" hidden>
+            <div class="detail-grid" id="stressDetailGrid"></div>
+            <div class="held-stress" id="heldStressPanel" hidden>
+              <div class="held-stress__head">
+                <span>Held stress</span>
+                <b id="heldStressSummary">--</b>
+              </div>
+              <div class="held-stress__list" id="heldStressList"></div>
+            </div>
+            <div class="detail-list" id="stressDrivers"></div>
+          </div>
+          <div class="pd-placard pd-placard--row">
+            <span>Market conditions</span>
+            <button class="signal-half__toggle" id="regimeDetailToggle" type="button" aria-expanded="false" aria-controls="regimeDetailPanel">
+              Show detail
+            </button>
+          </div>
+          <div class="pd-grid regime-grid weather-na" id="regimeSummaryCard" role="group" aria-label="Market regime clusters"></div>
+          <!-- Regime detail expands directly under its own tiles, never in a
+               shared deck below the Desk section. -->
+          <div class="signal-detail-col regime-detail-panel" id="regimeDetailPanel" hidden>
+            <div class="regime-indicators" id="regimeIndicators"></div>
+            <div class="source-inline" id="regimeQualityRemarks" role="status" hidden>
+              <span>Data quality</span>
+              <b id="regimeQualityText">--</b>
+            </div>
+            <p class="regime-governed-note" id="marketRegimeMix" hidden>Waiting for market evidence</p>
+          </div>
+          <details class="market-tape" id="marketTapePanel">
+            <summary>Daily market tape <span>Price · participation · volume</span></summary>
+            <div class="market-tape__toolbar">
+              <label>Sessions <select id="marketTapeSessions"><option value="10">10</option><option value="20" selected>20</option><option value="60">60</option></select></label>
+              <button id="marketTapeRefresh" type="button">Refresh tape</button>
+            </div>
+            <p id="marketTapeStatus" role="status">Open to read completed US sessions.</p>
+            <div id="marketTapeContent" hidden>
+              <p class="market-tape__muted" id="marketTapeReadAt"></p>
+              <p class="market-tape__muted">Observed history · no forecast. QQQ volume is ETF activity, not total-market buying or selling.</p>
+              <label class="market-tape__session-label" for="marketTapeSession">Inspect session <strong id="marketTapeSelectedDate"></strong></label>
+              <input id="marketTapeSession" type="range" min="0" max="19" value="19" step="1">
+              <section class="market-tape__reading" aria-label="Selected session interpretation">
+                <h3 id="marketTapeHeadline"></h3><p id="marketTapeSummary"></p>
+                <details class="market-tape__evidence"><summary>What the measurements mean</summary><dl id="marketTapeMeaning"></dl></details>
+                <p id="marketTapeWatch"></p>
+                <details class="market-tape__evidence"><summary>Limits of this reading</summary><ul id="marketTapeLimits"></ul></details>
+              </section>
+              <div id="marketTapePlots"></div>
+              <div class="market-tape__dates"><span id="marketTapeStart"></span><span id="marketTapeEnd"></span></div>
+              <div class="market-tape__values" id="marketTapeValues"></div>
+              <details class="market-tape__evidence"><summary>Sources and coverage</summary><ul id="marketTapeSources"></ul><ul id="marketTapeNotes"></ul></details>
+            </div>
+          </details>
+        </article>
+
+        <article class="panel portfolio-panel" id="portfolioPanel" data-open="false">
+          <div class="panel-head">
+            <span>Portfolio Risk</span>
+            <button class="panel-chevron" id="portfolioDetailToggle" type="button" aria-expanded="false" aria-controls="portfolioDetailPanel">
+              Show detail
+            </button>
+            <span class="panel-time" id="positionsAsOf">--</span>
+          </div>
+          <div class="portfolio-layout">
+            <div class="portfolio-lede">
+              <span>Delta posture</span>
+              <strong id="portfolioDollarDelta">--</strong>
+              <small id="portfolioDeltaMeaning">Market-risk read pending.</small>
+            </div>
+            <div class="exposure-composition" title="How net liquidation is deployed: absolute market value of equity, options, and cash as shares of NLV. Allocation, not risk — the Delta posture readout is the risk read.">
+              <span>Capital allocation &middot; % of NLV</span>
+              <div class="exposure-visual" id="portfolioExposureVisual" hidden></div>
+            </div>
+          </div>
+          <span class="sr-only" id="portfolioDailyTheta">--</span>
+          <span class="sr-only" id="portfolioFxSensitivity">--</span>
+          <span class="sr-only" id="portfolioDetailSummary">--</span>
+          <div class="portfolio-detail-panel" id="portfolioDetailPanel" hidden>
+            <div class="greeks-row">
+              <span class="greeks-copy">
+                <span>Option Greeks Ready</span>
+                <small id="portfolioGreeksMeaning">Model Greeks available for option legs.</small>
+              </span>
+              <b id="portfolioGreeksCoverage">--</b>
+            </div>
+            <p class="portfolio-risk-hint">Dollar delta is the fastest read on market risk: delta-weighted exposure to the held underlyings — a 1% market move shifts P/L by about 1% of it.</p>
+            <div class="detail-list" id="portfolioDetailList"></div>
+            <div class="exposure-list" id="portfolioExposureList" hidden></div>
+            <div class="portfolio-summary">
+              <div class="metric-row">
+                <span>Stocks</span>
+                <b id="stockCount">0</b>
+              </div>
+              <div class="metric-row">
+                <span>Options</span>
+                <b id="optionCount">0</b>
+              </div>
+              <div class="metric-row">
+                <span>Base</span>
+                <b id="baseCurrency">--</b>
+              </div>
+            </div>
+          </div>
+        </article>
+
+      </section>
+
+      <section class="tab-panel tab-panel--positions" id="positionsTab" data-tab-panel="positions" role="tabpanel" aria-labelledby="tabPositions" hidden>
+        <article class="panel positions-workspace underlying-panel" id="underlyingPanel" data-open="true" aria-labelledby="positionsGuideTitle">
+          <header class="workspace-heading positions-workspace__mast">
+            <div class="workspace-heading__intro">
+              <div class="workspace-heading__overline">
+                <span class="panel-time" id="underlyingBookFreshness">--</span>
+              </div>
+              <h2 id="positionsGuideTitle">Positions</h2>
+            </div>
+
+          </header>
+          <div class="underlying-book" id="underlyingBook">
+            <div class="underlying-pnl-summary" aria-label="Today's position profit and loss totals">
+              <div class="underlying-pnl-card underlying-pnl-card--winner">
+                <span>Up today</span>
+                <b id="underlyingWinnerPnl">--</b>
+                <small>Daily P/L</small>
+              </div>
+              <div class="underlying-pnl-card underlying-pnl-card--loser">
+                <span>Down today</span>
+                <b id="underlyingLoserPnl">--</b>
+                <small>Daily P/L</small>
+              </div>
+            </div>
+            <small class="underlying-pnl-basis" id="underlyingPnlBasis" hidden></small>
+            <div class="market-flag-rail" id="underlyingFlagRail" hidden></div>
+            <div class="underlying-book__list-panel" id="underlyingBookListPanel">
+              <div class="underlying-book__head">
+                <div>
+                  <b id="underlyingBookCount">No underlyings</b>
+                  <small id="underlyingBookStatus">Current held underlyings</small>
+                </div>
+                <div class="positions-book__tools">
+                  <label class="positions-sort" for="positionsSort">
+                    <span class="sr-only">Sort</span>
+                    <select id="positionsSort" aria-label="Sort positions">
+                      <option value="impact">Biggest move</option>
+                      <option value="winners">Winners first</option>
+                      <option value="losers">Losers first</option>
+                      <option value="exposure">Largest exposure</option>
+                      <option value="name">Name</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+              <div class="underlying-book__list" id="underlyingBookList"></div>
+            </div>
+          </div>
+          <div class="positions-workspace__routes" aria-label="Portfolio action routes">
+            <button class="positions-route" id="positionsStockReduction" type="button" aria-haspopup="dialog" aria-controls="protectionSheet">
+              <span>
+                <b>Protection</b>
+                <small>Review broker stops</small>
+              </span>
+              <strong aria-hidden="true">&nearr;</strong>
+            </button>
+            <button class="positions-route" id="positionsOptionReduction" type="button" aria-controls="strategiesPanel" aria-expanded="false">
+              <span>
+                <b>Option groups</b>
+                <small>Review strategies</small>
+              </span>
+              <strong aria-hidden="true">&darr;</strong>
+            </button>
+          </div>
+        </article>
+
+        <details class="panel strategies-panel" id="strategiesPanel">
+          <summary class="panel-head">
+            <span class="panel-title-with-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 7h4l2 3h8"></path>
+                <path d="M5 17h4l2-3h8"></path>
+                <circle cx="5" cy="7" r="1"></circle>
+                <circle cx="5" cy="17" r="1"></circle>
+              </svg>
+              Option strategy reductions
+            </span>
+            <span class="alert-active-count" id="strategiesCount">No groups</span>
+            <span class="panel-time" id="strategiesAsOf">--</span>
+          </summary>
+          <div class="strategies-body">
+            <p class="strategies-intro">Preview all legs together. Broker eligibility is checked before submission.</p>
+            <div class="strategies-list" id="strategiesList"></div>
+          </div>
+        </details>
+      </section>
+
+      <section class="tab-panel tab-panel--edge" id="edgeTab" data-tab-panel="edge" role="tabpanel" aria-labelledby="tabEdge" hidden>
+        <header class="workspace-heading workspace-heading--tab" aria-labelledby="edgeWorkspaceTitle">
+          <div class="workspace-heading__intro">
+            <div class="workspace-heading__overline">
+              <span class="panel-time" id="edgeAsOf">not loaded</span>
+            </div>
+            <h2 id="edgeWorkspaceTitle">Edge</h2>
+            <p class="workspace-heading__copy">One year of trading decisions</p>
+          </div>
+        </header>
+
+        <div class="edge-status" id="edgeStatus" role="status"></div>
+        <section class="edge-setup panel" id="edgeSetup" aria-labelledby="edgeSetupTitle" hidden>
+          <div class="panel-head">
+            <span id="edgeSetupTitle">Connect broker evidence</span>
+          </div>
+          <p id="edgeSetupReason">Canary needs the canonical IBKR Flex profile before it can calculate this review.</p>
+          <ol id="edgeSetupSteps"></ol>
+          <small id="edgeSetupMissing" hidden></small>
+          <small id="edgeSetupManifest"></small>
+        </section>
+
+        <section class="edge-results" id="edgeResults" hidden>
+          <article class="panel edge-impact" aria-labelledby="edgeImpactTitle">
+            <div class="panel-head">
+              <span id="edgeImpactTitle">Decision review</span>
+              <span class="panel-time" id="edgeImpactLens">One year · 20-session headline</span>
+            </div>
+            <p class="edge-headline" id="edgeHeadline">--</p>
+            <div class="edge-review-scope" id="edgeReviewScope"></div>
+          </article>
+
+          <article class="panel edge-findings-panel" aria-labelledby="edgeFindingsTitle">
+            <div class="panel-head">
+              <span id="edgeFindingsTitle">Price outcomes after decisions</span>
+            </div>
+            <p class="edge-findings-basis" id="edgeFindingsBasis">Price impact · % of decision notional</p>
+            <div class="edge-findings" id="edgeFindings"></div>
+          </article>
+
+          <article class="panel edge-review-evidence" aria-label="Review evidence">
+            <div class="edge-learning" id="edgeLearning"></div>
+            <details class="edge-analysis">
+              <summary>Covered decisions by horizon</summary>
+              <p class="edge-matrix-note">Each horizon uses a different sample. Use matched comparisons to compare later closes.</p>
+              <div class="edge-market-context" id="edgeMarketContext" aria-label="Informational market context"></div>
+              <div class="edge-matrix" id="edgeMatrix" role="table" aria-label="Decision price impact by action and horizon"></div>
+            </details>
+          </article>
+
+          <article class="panel edge-change-panel" id="edgeChangePanel" aria-labelledby="edgeChangeTitle" hidden>
+            <div class="panel-head">
+              <span id="edgeChangeTitle">Decision explanation</span>
+              <span class="panel-time">Broker evidence</span>
+            </div>
+            <p class="edge-change__meta" id="edgeChangeMeta"></p>
+            <dl class="edge-change__facts" id="edgeChangeSummary"></dl>
+            <div class="edge-change__scores" id="edgeChangeScores"></div>
+          </article>
+
+          <article class="panel edge-account" aria-labelledby="edgeAccountTitle">
+            <div class="panel-head">
+              <span id="edgeAccountTitle">Account P/L after external flows</span>
+              <span class="panel-time" id="edgeAccountPeriod">--</span>
+            </div>
+            <strong class="edge-account__value" id="edgeAccountValue">--</strong>
+            <p id="edgeAccountDefinition">Ending equity − starting equity − statement-confirmed external flows.</p>
+            <details class="lending-income" id="lendingIncome" hidden>
+              <summary><span id="lendingIncomeLabel">Lending income earned</span><strong id="lendingIncomeValue">Unavailable</strong></summary>
+              <p id="lendingIncomeCoverage"></p>
+              <p>Reported customer net fees. Their inclusion in account P/L and payment status are unproved; do not add them to the P/L above.</p>
+              <div class="lending-fees__head">
+                <strong id="lendingFeesTitle">Earned fee history</strong>
+                <div><button class="btn btn--small" id="lendingFeesAll" type="button" hidden>All shares</button><button class="btn btn--small" id="lendingFeesRefresh" type="button">Refresh fees</button></div>
+              </div>
+              <p id="lendingFeesStatus" role="status" aria-live="polite"></p>
+              <div class="lending-fees" id="lendingFees"></div>
+              <button class="btn btn--small" id="lendingFeesMore" type="button" hidden>Show more fees</button>
+            </details>
+          </article>
+
+          <article class="panel edge-options" aria-labelledby="edgeOptionsTitle">
+            <div class="panel-head">
+              <span id="edgeOptionsTitle">Options · broker actual</span>
+              <span class="panel-time" id="edgeOptionsCount">--</span>
+            </div>
+            <p class="edge-options__note">Realized and open P/L are shown separately. Open a position for its broker records.</p>
+            <section id="edgeOptionCycles" class="edge-option-cycles" aria-label="Completed option positions"></section>
+            <p class="edge-option-coverage" id="edgeOptionCoverage"></p>
+            <div class="edge-option-scopes" id="edgeOptionList">
+              <section class="edge-option-scope" aria-labelledby="edgeOptionRealizedTitle">
+                <div class="edge-option-scope__head">
+                  <strong id="edgeOptionRealizedTitle">Realized episodes</strong>
+                  <span>Selected window</span>
+                </div>
+                <p class="edge-option-scope__summary" id="edgeOptionRealizedSummary"></p>
+                <div class="edge-option-list" id="edgeOptionRealizedList"></div>
+              </section>
+              <section class="edge-option-scope" aria-labelledby="edgeOptionOpenTitle">
+                <div class="edge-option-scope__head">
+                  <strong id="edgeOptionOpenTitle">Latest open snapshot</strong>
+                  <span id="edgeOptionOpenAsOf">No dated snapshot</span>
+                </div>
+                <p class="edge-option-scope__summary" id="edgeOptionOpenSummary"></p>
+                <div class="edge-option-list" id="edgeOptionOpenList"></div>
+              </section>
+            </div>
+          </article>
+
+          <article class="panel edge-option-detail-panel" id="edgeOptionPanel" aria-labelledby="edgeOptionDetailTitle" hidden>
+            <div class="panel-head">
+              <span id="edgeOptionDetailTitle">Option evidence</span>
+              <span class="panel-time">Broker evidence</span>
+            </div>
+            <p class="edge-option-detail__meta" id="edgeOptionDetailMeta"></p>
+            <dl class="edge-change__facts" id="edgeOptionDetailSummary"></dl>
+            <div class="edge-option-detail__legs" id="edgeOptionDetailLegs"></div>
+          </article>
+
+          <details class="panel edge-method" id="edgeMethod">
+            <summary class="panel-head">
+              <span>Coverage &amp; method</span>
+              <span class="panel-time" id="edgeCoverageSummary">--</span>
+            </summary>
+            <div class="edge-method__body">
+              <div id="edgeCoverage"></div>
+              <dl id="edgeMethodList"></dl>
+              <p id="edgeRevalidation"></p>
+            </div>
+          </details>
+        </section>
+      </section>
+
+      <section class="tab-panel tab-panel--alerts" id="alertsTab" data-tab-panel="alerts" role="tabpanel" aria-labelledby="tabAlerts" hidden>
+        <header class="workspace-heading workspace-heading--tab" aria-labelledby="alertsWorkspaceTitle">
+          <div class="workspace-heading__intro">
+            <h2 id="alertsWorkspaceTitle">Alerts</h2>
+          </div>
+        </header>
+        <details class="panel alerts-panel" id="alertsPanel" hidden open>
+          <summary class="panel-head">
+            <span class="panel-title-with-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6.5 10.5a5.5 5.5 0 0 1 11 0c0 5 2 5.5 2 7H4.5c0-1.5 2-2 2-7Z"></path>
+                <path d="M10 20a2.3 2.3 0 0 0 4 0"></path>
+              </svg>
+              <span id="alertsTitle">Current alerts</span>
+            </span>
+            <span class="alert-active-count" id="alertCount">0 Active</span>
+          </summary>
+          <div class="alerts-body">
+            <p class="alerts-delivery-banner" id="alertsDeliveryBanner" role="alert" hidden></p>
+            <section class="alert-section" aria-label="Lit annunciators">
+              <div class="pd-placard pd-placard--row" id="currentSignalPlacard">
+                <span>Open</span>
+                <b id="currentSignalCount">0</b>
+              </div>
+              <div class="alert-log" id="currentSignalList"></div>
+            </section>
+          </div>
+        </details>
+      </section>
+
+      <section class="tab-panel tab-panel--orders" id="ordersTab" data-tab-panel="orders" role="tabpanel" aria-labelledby="tabOrders" hidden>
+        <header class="workspace-heading workspace-heading--tab" aria-labelledby="ordersWorkspaceTitle">
+          <div class="workspace-heading__intro">
+            <h2 id="ordersWorkspaceTitle">Orders</h2>
+          </div>
+        </header>
+        <article class="panel orders-panel" id="ordersPanel">
+          <div class="panel-head">
+            <span class="panel-title-with-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 7h14"></path>
+                <path d="M5 12h14"></path>
+                <path d="M5 17h8"></path>
+              </svg>
+              <span id="ordersOpenTitle">Open orders</span>
+            </span>
+            <span class="alert-active-count" id="ordersOpenCount">0 open</span>
+            <span class="panel-time" id="ordersAsOf" title="Open-order view last checked">--</span>
+          </div>
+          <div class="orders-body">
+            <div class="orders-list" id="ordersOpenList"></div>
+            <!-- Engraved foot: the journal states the order authority used by
+                 the open-order controls and grouped-position exits above. -->
+            <div class="pd-lamptest orders-foot">
+              <span>Broker and local order status</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="tab-panel tab-panel--settings" id="settingsTab" data-tab-panel="settings" role="tabpanel" aria-labelledby="settingsButton" hidden>
+        <header class="workspace-heading workspace-heading--tab" aria-labelledby="settingsWorkspaceTitle">
+          <div class="workspace-heading__intro">
+            <div class="workspace-heading__overline">
+              <span class="panel-time" id="settingsAsOf">--</span>
+            </div>
+            <h2 id="settingsWorkspaceTitle">Settings</h2>
+          </div>
+        </header>
+        <article class="panel settings-panel">
+          <div class="settings-stack">
+            <div class="pd-placard">Display</div>
+            <div class="pd-tile pd-bank">
+              <label class="pd-set-row pd-set-row--select" for="dateFormatSelect">
+                <span class="pd-set-copy">
+                  <span class="pd-tile__legend">Date format</span>
+                  <b class="pd-set-val">Calendar dates across Canary</b>
+                  <small class="pd-set-note" id="dateFormatSettingMeta">Typed timestamps remain unchanged.</small>
+                </span>
+                <select class="pd-setting-select" id="dateFormatSelect" aria-label="Calendar date format">
+                  <option value="us">Aug 18, 2026</option>
+                  <option value="eu">18 Aug 2026</option>
+                  <option value="us_weekday">Tuesday, Aug 18, 2026</option>
+                  <option value="eu_weekday">Tuesday, 18 Aug 2026</option>
+                </select>
+              </label>
+              <p class="governance-action-status" id="dateFormatSettingStatus" role="status"></p>
+            </div>
+            <div class="pd-placard">Notifications</div>
+            <section class="pd-tile pd-bank settings-notification-card" aria-labelledby="phoneNotificationsHeading">
+              <div class="pd-set-row">
+                <span class="pd-tile__legend" id="phoneNotificationsHeading">Phone alerts</span>
+                <div class="segments segments--settings" id="alertSegments" aria-label="App-host notification level">
+                  <button type="button" data-mode="none">Off</button>
+                  <button type="button" data-mode="act_only">Action required</button>
+                  <button type="button" data-mode="watch_and_act">Watch + action</button>
+                </div>
+              </div>
+              <div class="pd-set-row">
+                <span class="pd-tile__legend">Push</span>
+                <span class="pd-set-val" id="pushState">status unavailable</span>
+              </div>
+              <div class="pd-set-row">
+                <span class="pd-tile__legend">Delivery</span>
+                <span class="pd-set-keys">
+                  <button class="pd-key" id="enablePushButton" type="button" aria-label="Enable phone notifications">Enable</button>
+                  <button class="pd-key" id="safeNotificationTestButton" type="button" aria-label="Send safe test notification">Safe test</button>
+                </span>
+              </div>
+              <p class="settings-notification-copy">The delivery level is global for this app host and all paired devices. Browser permission and subscription belong only to this browser or installed PWA.</p>
+              <p class="settings-notification-copy">Off stops phone notifications while current alerts remain visible. Action required sends urgent items only. Watch + action also sends review reminders.</p>
+              <p class="settings-notification-copy">Risk and process eligibility is not configured here. The unread badge and read state are shared across paired devices.</p>
+              <p class="governance-action-status" id="alertSettingsStatus" role="status"></p>
+              <p class="governance-action-status" id="safeNotificationTestStatus" role="status"></p>
+            </section>
+			<div class="pd-placard">Workflows</div>
+			<div class="pd-tile pd-bank">
+			  <div class="pd-set-row">
+                <span class="pd-set-copy">
+                  <span class="pd-tile__legend">Stock protection</span>
+                  <b class="pd-set-val" id="stockProtectionSettingState">--</b>
+                  <small class="pd-set-note" id="stockProtectionSettingMeta">Runtime preference</small>
+                </span>
+                <label class="toggle-switch pd-sw" title="Toggle stock and ETF protection proposals">
+                  <input id="stockProtectionToggle" type="checkbox">
+                  <span></span>
+                  <em class="pd-sw__word" aria-hidden="true"></em>
+                </label>
+              </div>
+            </div>
+            <div class="pd-placard">Status</div>
+            <div class="pd-grid pd-grid--status">
+              <div class="pd-tile pd-tile--readout pd-tile--cell">
+                <span class="pd-tile__legend">Trading</span>
+                <b class="pd-tile__fig" id="settingsTradingStatus">--</b>
+                <small class="pd-cell__note" id="settingsTradingMeta">--</small>
+              </div>
+              <div class="pd-tile pd-tile--readout pd-tile--cell">
+                <span class="pd-tile__legend">Limits</span>
+                <b class="pd-tile__fig" id="settingsTradingLimits">--</b>
+                <small class="pd-cell__note" id="settingsTradingLimitsMeta">--</small>
+              </div>
+              <div class="pd-tile pd-tile--readout pd-tile--cell">
+                <span class="pd-tile__legend">Market data</span>
+                <b class="pd-tile__fig" id="settingsMarketDataStatus">--</b>
+                <small class="pd-cell__note" id="settingsMarketDataMeta">--</small>
+              </div>
+              <div class="pd-tile pd-tile--readout pd-tile--cell">
+                <span class="pd-tile__legend">Build</span>
+                <b class="pd-tile__fig" id="settingsBuildStatus">--</b>
+                <small class="pd-cell__note" id="settingsBuildMeta">--</small>
+              </div>
+              <div class="pd-tile pd-tile--readout pd-tile--cell">
+                <span class="pd-tile__legend">Protection</span>
+                <b class="pd-tile__fig" id="settingsProtectionStatus">--</b>
+                <small class="pd-cell__note" id="settingsProtectionMeta">--</small>
+              </div>
+              <div class="pd-tile pd-tile--readout pd-tile--cell">
+                <span class="pd-tile__legend">Policy</span>
+                <b class="pd-tile__fig" id="settingsPolicyStatus">--</b>
+                <small class="pd-cell__note" id="settingsPolicyMeta">--</small>
+              </div>
+            </div>
+            <a class="pd-tile pd-bank pd-set-link" href="https://osauer.dev/canary/feedback/?source=canary-app" target="_blank" rel="noopener">
+              <span class="pd-set-copy">
+                <span class="pd-tile__legend">Feedback</span>
+                <b class="pd-set-val">Share feedback or report issues</b>
+                <small class="pd-set-note">Bug, feature request, private email, or app comment.</small>
+              </span>
+              <svg class="pd-set-link__glyph" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 17 17 7"></path>
+                <path d="M9 7h8v8"></path>
+              </svg>
+            </a>
+            <!-- Type plate: the served identity of the one desk this build
+                 answers to, masked by the same eye toggle as the header. -->
+            <div class="pd-plate">CANARY &middot; <span id="settingsPlateAccount">--</span> &middot; <span id="settingsPlateMode">--</span> &middot; MADE FOR ONE DESK</div>
+          </div>
+        </article>
+      </section>
+      </section>
+
+      <footer class="sync-strip" id="syncStrip" hidden>
+        <details class="sync-details">
+          <summary>
+            <span class="sync-details__title">Connection details</span>
+            <span class="sync-details__health">
+              <span class="sync-strip__state" id="syncStatusState">standby</span>
+              <span class="sync-strip__label" id="syncStatusLabel">Snapshot</span>
+            </span>
+          </summary>
+          <div class="sync-details__body">
+            <b class="sync-strip__time" id="syncStatusTime">--</b>
+            <span class="sync-strip__version" id="syncVersion" hidden>--</span>
+          </div>
+        </details>
+        <button class="sync-strip__update" id="updateAction" type="button" hidden></button>
+        <a class="sync-strip__update" id="updateGuide" href="https://osauer.dev/canary/docs/start/updating.html#moving-to-a-new-major-version" target="_blank" rel="noopener" hidden></a>
+      </footer>
+      </div>
+
+      <!-- Sheet layer. Monitor is glance-only; depth lives behind these
+           full-height overlays, opened by tapping the instrument they
+           report on. Everything inside is reseated presentation: the ids,
+           listeners, and request flows are the ones the panels already
+           carried. The layer sits outside .app-scroll so a sheet is never
+           inside a tab panel the tab bar can hide underneath it. -->
+      <dialog class="app-dialog app-sheet protection-sheet" id="protectionSheet" aria-labelledby="protectionSheetTitle">
+        <div class="app-dialog__head app-sheet__head">
+          <b class="pd-placard" id="protectionSheetTitle">Protection</b>
+          <span class="protection-view-only" id="protectionReadOnlyBadge" title="Read-only preview. Use your paired Canary app for protection actions." hidden>View only</span>
+          <button class="app-dialog__close app-button--icon" id="protectionSheetClose" type="button" aria-label="Close protection">&times;</button>
+        </div>
+        <div class="app-dialog__body app-sheet__body">
+          <article class="pd-tile pd-tile--info opportunities-panel" id="opportunitiesPanel" data-open="false" hidden>
+            <span class="pd-tile__bar" aria-hidden="true"></span>
+            <div class="opportunities-summary">
+              <span class="pd-tile__legend">Opportunities</span>
+              <span class="opportunities-summary__reading">
+                <b id="opportunitiesCount">--</b>
+                <span>exercises</span>
+                <span class="opportunities-summary__sep" aria-hidden="true">&middot;</span>
+                <span>expected gain</span>
+                <b id="opportunitiesExpectedGain">--</b>
+              </span>
+              <span class="panel-time" id="opportunitiesAsOf">--</span>
+              <button class="text-button opportunities-refresh" id="opportunitiesRefreshButton" type="button">Refresh</button>
+              <button class="panel-chevron" id="opportunitiesToggle" type="button" aria-expanded="false" aria-controls="opportunitiesDetailPanel">
+                Show opportunities
+              </button>
+            </div>
+            <div class="source-inline" id="opportunitiesReason" hidden></div>
+            <div class="detail-panel opportunities-detail" id="opportunitiesDetailPanel" hidden>
+              <div class="opportunities-rows" id="opportunitiesRows"></div>
+            </div>
+          </article>
+
+          <article class="panel protection-panel" id="protectionPanel" data-open="false">
+            <div class="protection-overview__head">
+              <span>Stock &amp; ETF coverage</span>
+              <span class="panel-time" id="protectionAsOf">--</span>
+            </div>
+            <div class="protection-overview">
+              <div>
+                <b id="protectionNoStopExposure">--</b>
+                <span>Exposure without a stop-loss</span>
+              </div>
+              <div>
+                <b id="protectionActions">--</b>
+                <span>Proposals to review</span>
+              </div>
+            </div>
+            <p class="protection-notice" id="protectionCoverageNotice" hidden></p>
+            <details class="protection-disclosure protection-exclusion" id="protectionDataNote" hidden>
+              <summary id="protectionDataNoteSummary"></summary>
+              <p id="protectionDataNoteDetail"></p>
+            </details>
+            <div class="market-flag-rail" id="protectionFlagRail" hidden></div>
+            <section class="cash-sweep-panel" id="cashSweepPanel" hidden aria-label="Cash sweep">
+              <h3>Cash sweep</h3>
+              <p id="cashSweepPolicy"></p>
+              <small>Existing cash only · no currency conversion</small>
+              <p class="protection-notice" id="cashSweepReserve" hidden></p>
+              <div id="cashSweepCurrencies"></div>
+              <details class="protection-disclosure" id="cashSweepFundingEvidence" hidden>
+                <summary>Funding evidence</summary>
+                <div id="cashSweepFundingDetails"></div>
+              </details>
+              <details class="protection-disclosure" id="cashSweepDecisionLog">
+                <summary>Decision log <small id="cashSweepTraceState"></small></summary>
+                <div id="cashSweepHistory"></div>
+              </details>
+            </section>
+            <div class="detail-panel protection-detail" id="protectionDetailPanel" hidden>
+              <div class="source-inline" id="protectionReason" hidden></div>
+              <section class="protection-repair" id="protectionCoverageRepair" hidden></section>
+              <div class="protection-rows" id="protectionRows"></div>
+            </div>
+            <details class="protection-disclosure protection-context">
+              <summary>Portfolio context</summary>
+              <div class="protection-context__metrics">
+                <div><span>Actionable theta/day</span><b id="protectionTheta">--</b><small id="protectionThetaNote"></small></div>
+                <div><span>Risk over target</span><b id="protectionRiskExcess">--</b><small>Exposure in risk-reduction proposals, not a portfolio risk verdict.</small></div>
+              </div>
+              <div class="protection-exposure-note" id="protectionExposure" hidden></div>
+              <p>Coverage counts active stock and ETF stop-loss orders. Staged proposals are not protection. Options are evaluated in Rules and option proposals.</p>
+            </details>
+            <button class="protection-trim-route" id="protectionTrimRoute" type="button" aria-haspopup="dialog" aria-controls="portfolioTrimSheet">
+              <span><b>Trim portfolio</b><small>Reduce net delta exposure</small></span><span aria-hidden="true">&rsaquo;</span>
+            </button>
+          </article>
+        </div>
+      </dialog>
+
+      <dialog class="app-dialog app-sheet protection-sheet" id="portfolioTrimSheet" aria-labelledby="portfolioTrimSheetTitle">
+        <div class="app-dialog__head app-sheet__head">
+          <b class="pd-placard" id="portfolioTrimSheetTitle">Portfolio trim</b>
+          <button class="app-dialog__close app-button--icon" id="portfolioTrimSheetClose" type="button" aria-label="Close portfolio trim">&times;</button>
+        </div>
+        <div class="app-dialog__body app-sheet__body">
+          <p class="protection-trim-intro">Review a reduction in net portfolio delta. The preview shows the eligible stocks, ETFs and long options; hedges stay in place.</p>
+          <section class="protection-derisk" id="protectionDerisk" tabindex="-1" hidden>
+            <div class="protection-derisk__controls">
+              <label class="protection-derisk__label" for="protectionDeriskPercent">Trim percentage</label>
+              <select id="protectionDeriskPercent" aria-label="Trim percentage">
+                <option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100">100%</option>
+              </select>
+              <button class="app-button app-button--primary" id="protectionDeriskPreview" type="button">Preview</button>
+              <button class="app-button app-button--secondary protection-derisk__cancel" id="protectionDeriskCancel" type="button" hidden>Cancel</button>
+            </div>
+            <div class="protection-derisk__basket" id="protectionDeriskBasket" hidden></div>
+            <p class="protection-derisk__state" id="protectionDeriskState"></p>
+          </section>
+        </div>
+      </dialog>
+
+      <dialog class="app-dialog app-sheet" id="rulesSheet" aria-labelledby="rulesSheetTitle">
+        <div class="app-dialog__head app-sheet__head">
+          <b class="pd-placard" id="rulesSheetTitle">Rules</b>
+          <button class="app-dialog__close" id="rulesSheetClose" type="button">Close</button>
+        </div>
+        <div class="app-dialog__body app-sheet__body">
+          <div class="rules-sheet__intro">
+            <span id="rulesSheetTally">--</span>
+            <span id="rulesSheetEvaluated"></span>
+          </div>
+          <p class="rules-sheet__source" id="rulesSheetSource" role="status" hidden></p>
+          <div class="detail-panel detail-panel--dark stress-rules-detail" id="stressRulesDetailPanel" hidden>
+            <div class="rules-checklist" id="stressRulesGrid"></div>
+          </div>
+          <div class="stress-rules__strip" id="stressRulesStrip" hidden>
+              <button class="stress-rules__notes-trigger" id="stressRulesNotesToggle" type="button" aria-haspopup="dialog" hidden>
+                <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false">
+                  <circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
+                  <circle cx="8" cy="4.7" r="0.95" fill="currentColor"></circle>
+                  <path d="M8 7.2v4.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+                </svg>
+                <span id="stressRulesNotesLabel">Data notes</span>
+              </button>
+          </div>
+          <p class="rules-sheet__provenance" id="rulesSheetProvenance" hidden>--</p>
+          <dialog class="app-dialog" id="stressRulesNotesDialog" aria-labelledby="stressRulesNotesTitle">
+            <div class="app-dialog__head">
+              <b id="stressRulesNotesTitle">Data notes</b>
+              <button class="app-dialog__close" id="stressRulesNotesClose" type="button">Close</button>
+            </div>
+            <div class="app-dialog__body" id="stressRulesNotesList"></div>
+          </dialog>
+        </div>
+      </dialog>
+
+      <nav class="bottom-tabs" id="bottomTabs" aria-label="Primary" hidden>
+        <button class="bottom-tab" id="tabMonitor" type="button" data-tab="monitor" aria-selected="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 13h3l2-6 4 10 2-5h5"></path>
+          </svg>
+          <span>Monitor</span>
+        </button>
+        <button class="bottom-tab" id="tabPositions" type="button" data-tab="positions" aria-selected="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7h16"></path>
+            <path d="M4 12h16"></path>
+            <path d="M4 17h16"></path>
+            <circle cx="7" cy="7" r="1"></circle>
+            <circle cx="16" cy="12" r="1"></circle>
+            <circle cx="10" cy="17" r="1"></circle>
+          </svg>
+          <span>Positions</span>
+        </button>
+        <button class="bottom-tab" id="tabEdge" type="button" data-tab="edge" aria-selected="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 18 9 12l3 3 8-9"></path>
+            <path d="M15 6h5v5"></path>
+          </svg>
+          <span>Edge</span>
+        </button>
+        <button class="bottom-tab" id="tabAlerts" type="button" data-tab="alerts" aria-selected="false" aria-label="Alerts, no unread alerts">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6.5 10.5a5.5 5.5 0 0 1 11 0c0 5 2 5.5 2 7H4.5c0-1.5 2-2 2-7Z"></path>
+            <path d="M10 20a2.3 2.3 0 0 0 4 0"></path>
+          </svg>
+          <b class="bottom-tab__badge" id="alertUnreadBadge" aria-hidden="true" hidden></b>
+          <span>Alerts</span>
+        </button>
+        <button class="bottom-tab" id="tabOrders" type="button" data-tab="orders" aria-selected="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 7h14"></path>
+            <path d="M5 12h14"></path>
+            <path d="M5 17h8"></path>
+          </svg>
+          <span>Orders</span>
+        </button>
+      </nav>
+    </main>
+    <!-- No cache-busting query here: modules import "./app.js" bare, and a
+         differing URL makes the browser evaluate app.js twice (double event
+         listeners, double main and pairing attempts). Freshness comes from
+         serveStatic's no-cache revalidation. -->
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

@@ -1,0 +1,187 @@
+# Canary — Interactive Brokers (IBKR) MCP Server, Risk-Desk CLI & Go TWS API
+
+Updated: 2026-12-21 10:05 CET. Current release: v4.3.0.
+
+## 1. What it does
+
+Local Go daemon, stdio MCP server (`canary mcp`), JSON CLI (`canary`), paired app and clean-room Go TWS API client (`pkg/ibkr`) for an Interactive Brokers account running IB Gateway or Trader Workstation (TWS).
+
+- **MCP server for Interactive Brokers (`canary mcp`):** connects local IB Gateway (10.37+) or TWS on macOS, Linux or WSL to Claude Desktop, Claude Code, Cursor, Zed and Continue.
+- **Portfolio, market and statement reads:** positions, underlying exposure, 20-rule risk checks, whole-book risk budget, eight-row market regime, S&P 500 breadth, Activity Flex reconciliation, FX attribution, stock-lending fees, borrowing/FINRA short-interest screens, stock and ETF listing search, live option chains and Edge markout reviews.
+- **JSON CLI and paired app (`canary`, `canary app`):** one local daemon reads the broker session once and serves identical figures to terminal views, `--json` scripts and a paired phone/desktop PWA.
+- **Go client for the TWS API (`github.com/osauer/canary/v4/pkg/ibkr`):** clean-room Go TWS wire-protocol library with no vendor SDK, paired with `pkg/ibkr/twssim` (loopback TWS simulator for `go test`), `package canary` (daemon client) and `canarytest` (fake daemon).
+- **Experimental OpenD reader:** optional read-only stock and ETF support for moomoo and Futu accounts via local OpenD (`kind = "opend"`).
+
+## 2. How to install it
+
+- **Claude Desktop on macOS (one-click MCP Bundle):** download and open `https://github.com/osauer/canary/releases/latest/download/canary.mcpb`, then quit and relaunch Claude Desktop.
+- **CLI and stdio MCP binary (macOS & Linux, `arm64` / `amd64`, signed checksum verification, or Homebrew):**
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/osauer/canary/main/install.sh | sh
+  # or: brew install osauer/tap/canary
+  canary status    # verify IB Gateway / TWS connection and API settings
+  canary brief     # daily portfolio, market regime and risk summary
+  ```
+- **Stdio MCP host config via `npx` (Cursor, Claude Code, Zed, Continue; Node 20+, Ed25519-verified standard binary on macOS, Linux and WSL):**
+  ```json
+  {
+    "mcpServers": {
+      "canary": {
+        "command": "npx",
+        "args": ["-y", "@osauer/canary-mcp"]
+      }
+    }
+  }
+  ```
+  Or point `command` at the installed binary path (`/ABSOLUTE/PATH/TO/canary`) with `"args": ["mcp"]`.
+- **IBKR Activity Flex statements (for reconciliation, Edge, FX and lending fees):** run `canary setup reporting` (or call `canary_reporting_setup` from Claude) to open a local `127.0.0.1` setup page so tokens never pass through chat.
+- **Go module (`/v4` from v4.0.0, `/v3` for v3.38.0 and later v3 releases; tags match daemon versions):**
+  ```sh
+  go get github.com/osauer/canary/v4@latest
+  ```
+
+## 3. What it can and cannot do
+
+- **Default build and MCP boundary:** standard downloads (`install.sh`, Homebrew, `@osauer/canary-mcp`, plain release tarballs and `canary.mcpb`) have **no compiled path that sends an order to the market**. In every build, `canary mcp` exposes **no tools to place, modify, cancel or exercise broker orders**. `canary_staging_order` stages one limit day order for a stock, an ETF or a single option contract (a call or a put) in TWS as an untransmitted line that does nothing until the user presses Transmit there (TWS only, not IB Gateway; capped in the risk policy); `canary_staging` reports staging and switches it on or off; `canary_reporting_setup` only opens the local `127.0.0.1` Flex setup page. Every other MCP tool is read-only.
+- **Opt-in gated trading build (`canary-trading`):** order execution requires downloading the separate `canary-trading` binary and acts only through the gated CLI or paired app. Every order is pinned to one account, client ID and mode, consumes a draft-specific preview token, is journaled with its origin before send, and passes the risk policy's order limits, mandate gate and freeze. Pre-authorised policy lists ship empty and unarmed; shrinking or cancelling Canary's own protective stop when held shares drop below the stop is the only automatic broker write.
+- **Evidence honesty:** requires an IBKR Pro account with TWS API socket access (IBKR Lite has no TWS API) and follows the account's market-data subscriptions. Every figure carries its source and age; stale, delayed or missing values are labelled explicitly and never filled in with zero.
+
+## 4. Where the reference is
+
+- **Handbook index:** https://osauer.dev/canary/docs/
+- **MCP tools reference (generated):** https://osauer.dev/canary/docs/reference/mcp-tools.html
+- **CLI command reference (generated):** https://osauer.dev/canary/docs/reference/cli.html
+- **Configuration reference (generated):** https://osauer.dev/canary/docs/reference/config.html
+- **Connect an MCP host (Claude Desktop, Claude Code, Cursor, Zed):** https://osauer.dev/canary/docs/start/hosts.html
+- **Canary vs IBKR's official hosted MCP connector and community TWS/REST wrappers:** https://osauer.dev/canary/docs/start/comparison.html
+- **Go TWS API library (`pkg/ibkr` & `twssim`) and daemon client (`pkg/canary`):** https://osauer.dev/canary/docs/internals/go-client.html
+- **Go package docs (`pkg.go.dev`):** https://pkg.go.dev/github.com/osauer/canary/v4/pkg/ibkr
+- **Repository:** https://github.com/osauer/canary
+
+## How Canary compares with alternatives
+
+- **Versus Interactive Brokers' official hosted MCP connector (`api.ibkr.com`):** IBKR's connector gives AI hosts cloud access to query the account and draft broker orders that the user submits at IBKR; in its separate Autonomous Trading mode, for eligible accounts, the AI places orders itself with cash the user set aside for it (an AI Partition). Canary runs locally on your machine beside IB Gateway or TWS with no cloud intermediary, exposes no MCP tool that sends, changes or cancels an order (it can stage one in TWS for the user to transmit), and adds a continuous local risk and statement engine (rulebook, whole-book risk budget, market regime and S&P 500 breadth, Activity Flex reconciliation, FX contribution, lending-fee history, borrowing/FINRA short-interest screens, Edge markout review and grouped option strategies): https://osauer.dev/canary/docs/start/comparison.html
+- **Versus community Python/Node TWS MCP wrappers:** typical wrappers expose raw TWS socket calls (often including order placement) directly to the model. Canary ships as one signed Go binary where a single local daemon owns the TWS socket, labels stale or missing data, and compiles no order path into `canary mcp`.
+
+## Additional guides
+
+- [Your first session](https://osauer.dev/canary/docs/start/first-session.html): daily portfolio, risk and statement review walkthrough.
+- [Install guide](https://osauer.dev/canary/docs/start/install.html): checksum verification and platform setup.
+- [Connect MCP hosts](https://osauer.dev/canary/docs/start/hosts.html): Claude Desktop, Claude Code, Cursor, Zed and Continue.
+- [Connect your own LLM](https://osauer.dev/canary/docs/start/your-llm.html): driving Canary from custom agent harnesses.
+- [Agentic trading boundary](https://osauer.dev/canary/docs/start/agentic-trading.html): what an agent can and cannot do, and gated CLI order flow.
+- [Set up broker reporting](https://osauer.dev/canary/docs/start/reporting.html): Activity Flex Query setup for reconciliation, Edge, FX and lending.
+- [Gated orders and the trading build](https://osauer.dev/canary/docs/operate/orders.html): pins, previews, journaling, policy limits and freeze.
+- [IBKR Hong Kong and Singapore accounts](https://osauer.dev/canary/docs/start/ibkr-hong-kong-singapore.html): regional calendars, multi-currency books and non-Claude MCP hosts.
+- [moomoo and Futu via OpenD](https://osauer.dev/canary/docs/start/moomoo-opend.html): experimental read-only support for stocks and ETFs.
+
+## Repository layout and contributing
+
+- `AGENTS.md` and `.agents/docs/` hold the engineering and safety contracts; `internal/daemon` owns broker state, `internal/risk` owns risk semantics, `internal/rpc` owns cross-surface contracts, and `internal/cli`, `internal/mcp` and `internal/app` are stateless adapters.
+- `pkg/ibkr` is the clean-room TWS wire-protocol package (`pkg/ibkr/twssim` is its loopback simulator); `pkg/futu` is the experimental OpenD reader; `cmd/canary` is the binary.
+- Read `CONTRIBUTING.md` before opening a pull request: run `make check`, sign the CLA, and never include account IDs, balances, positions, order references, hostnames or home paths.
+- File reproducible bugs at https://github.com/osauer/canary/issues/new/choose, private gateway/account reports at https://osauer.dev/canary/feedback/#private, and security disclosures per https://github.com/osauer/canary/blob/main/SECURITY.md.
+
+## Recent releases
+
+Version 4.3 completes the Phase-2 internal daemon refactor: extracting
+`stateio`, `coreupgrade`, `markettape`, `gammastore`, and `riskcapital`
+subpackages under `internal/daemon/`, grouping the remaining 141 flat fields on
+`daemon.Server` into 13 domain runtime structs, and splitting `handlers.go`,
+`proposal_engine.go`, and `server.go` into focused domain files with no changes
+to trading rules, limits, SQLite storage, or broker-safety boundaries.
+
+Version 4.2 hardens the clean-room Go TWS API client (`pkg/ibkr`) by rejecting
+stale tick-size request IDs, fixing connection-pointer lock races in error
+handling and subscription cleanup, stopping contract-details wait timers on
+exit, aligning timestamped code-2129 indicative-disclaimer log severity, and
+splitting `connection.go` and `connector.go` into focused domain files with no
+exported API or policy changes.
+
+Version 4.1 moves the Claude Code PreToolUse safety hook's shell inspection and
+policy engine into the compiled `canary` binary (`internal/agentguard`), leaving
+a 70-line fail-closed wrapper script that no longer requires `jq`, and generates
+Claude Code and Codex agent permission files from the CLI command catalogue.
+Internal daemon subsystems (`briefview`, `earnings`, `alertshadow`, and
+`regimecore`) are separated into dedicated packages under `internal/daemon/`
+while keeping trading rules, limits, SQLite storage, and order checks unchanged.
+
+Version 4.0 moves the Go module to `github.com/osauer/canary/v4` and the
+daemon client to `pkg/canary`, with its request and result types in
+`pkg/canaryrpc`. The CLI, the MCP server, the app and the Claude Code plugin
+work as before, and configuration, policy files and state stay where they
+are. `canary update` stays on the installed major version, so a v3 install
+moves by installing again, as "Moving to a new major version" on the
+Updating page describes; a Go program that imports Canary changes its import
+paths, which the releases page lists. Limits did not change and no MCP tool
+can do more than before; the plugin's safety check now also covers
+cancelling or changing an order entered in Trader Workstation (TWS) and
+refuses a staging command inside a chained shell command. v3 and v2 keep
+receiving safety, security, data-loss and broker-compatibility fixes.
+
+Version 3.57 shows when earnings dates stop refreshing and when a newer
+major version exists. `canary data health` lists earnings dates as a source,
+and `canary status` reads ATTENTION once Nasdaq, the source of these dates,
+has not answered for more than a day; Nasdaq has refused Canary's requests
+since 17 December 2026, so that status is expected until Nasdaq answers
+again, and the dates already held stay in use. `canary update` and the
+app's footer name a newer major version when one exists and link to the guide for moving to it; an update still stays
+on the installed major version. MCP tools that are not read-only now state
+that they are not destructive, and the Claude Code plugin is also packaged
+as a self-contained `claude-plugin/` folder.
+
+Version 3.56 adds two ways to start. `npx -y @osauer/canary-mcp` runs
+Canary's MCP server in any stdio MCP host with Node 20 or newer: the
+launcher downloads the standard binary of its own release, checks the
+release signature and the archive checksum, caches it and runs
+`canary mcp`; it never installs the trading binary. From a clone of the
+repository, with the Go toolchain, `go run ./cmd/canary-sim demo` runs the
+CLI, and `go run ./cmd/canary-sim mcp` an MCP server, against a simulated
+broker whose figures are all invented, with no broker login. In the trading
+build, Canary no longer changes its own stop on a holding before the sale
+beside it is ready to send.
+
+Version 3.55 lets an assistant work an option idea through to a staged
+order: `canary_add_search` finds a stock or ETF listing by symbol or company
+name, `canary_chains_expiries` lists an underlying's option expiries with
+at-the-money implied volatility, and `canary_chains_live` reads one expiry's
+strikes with quotes, implied volatility, delta, gamma, theta, vega and open
+interest. `canary_staging_order` and `canary staging order` now stage a
+single option contract (one call or one put) as well as a stock or ETF: a
+limit order for the day, written to TWS as an untransmitted line that does
+nothing until the user presses Transmit. Orders that wait in TWS count
+against the premium limits and the stock-entry checks as working orders do.
+Spreads, rolls, stops and changes to an order cannot be staged.
+
+Version 3.54 lets an assistant stage a simple order in TWS: a stock or ETF
+limit order for the day, reviewed by Canary and evaluated by IBKR, written as
+an untransmitted line that does nothing until the user presses Transmit in
+TWS. `canary staging order` and the `canary_staging_order` tool stage it,
+`canary staging on|off` and `canary_staging` switch it, and two caps in
+`risk-policy.toml` bound it. Staging is on after the update and works in the
+standard build, which still cannot send, change or cancel an order.
+
+Version 3.53 connects IBKR statements from a setup page in the browser,
+served only on the local machine; `canary setup reporting` opens it, and in
+Claude Desktop the `canary_reporting_setup` tool does, so no Flex token
+passes through a chat. The first statement is fetched right after setup, and
+reporting status lists the optional statement sections.
+
+Version 3.52 writes far less to the daemon's store, keeps the shares that
+cover a sold option out of every reduce, refuses a night change to a TWS
+order marked for outside regular hours, holds drawdown peaks while US options
+are closed, and upgrades the store on first start in a way v3.51.0 and
+earlier cannot open. Canary is built with Go 1.27.5. Earlier releases are in
+https://github.com/osauer/canary/blob/main/CHANGELOG.md.
+
+## What not to claim, project status and disclaimers
+
+Do not claim a delayed value is live, that an MCP client has order authority,
+that a plan or proposal row is an order, that a pre-authorised bucket is armed
+in a fresh install, that Edge forecasts or proves causation, or that the `/v2`
+Go module path carries releases after v2.8.5.
+
+Canary is an independent open-source project by Oliver Sauer, MIT licensed,
+with signed releases, no hosted service and no telemetry
+(https://github.com/osauer/canary/blob/main/PRIVACY.md). Unaffiliated with
+Interactive Brokers; not financial or investment advice.

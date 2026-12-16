@@ -1,0 +1,117 @@
+// Copyright (c) 2026 Oliver Sauer
+// SPDX-License-Identifier: MIT
+
+
+const state = {
+  snapshot: null,
+  broker: "",
+  marketTapeResult: null,
+  marketTapeBusy: false,
+  marketTapeError: "",
+  marketTapeRequestID: 0,
+  marketTapeIndex: 0,
+  appVersion: "",
+  updateStatus: null,
+  updatePollTimer: null,
+  updateCompleteTimer: null,
+  reconciliationCheck: { busy: false, state: "", error: false },
+  safeNotificationTest: { busy: false, state: "", error: false },
+  dateFormatUpdate: { busy: false, state: "", error: false },
+  alertSettings: { mode: "watch_and_act" },
+  alertSettingsUpdate: { busy: false, state: "", error: false },
+  alertEvidenceTarget: null,
+  alerts: null,
+  alertsFeedValid: null,
+  alertsFeedError: "",
+  alertsRefreshInFlight: null,
+  alertsRefreshTimer: null,
+  alertsRefreshDueAt: 0,
+  alertsRefreshTimerEnsureTrailing: false,
+  alertsRefreshAfterFlight: false,
+  alertsLastRefreshAt: 0,
+  alertsFetchDeadlineMs: null,
+  renderedAlertAttention: null,
+  attentionEpoch: 0,
+  attentionReadInFlight: null,
+  attentionRetryTimer: null,
+  attentionStatus: { state: "", error: false },
+  pushInspection: { state: "status unavailable", busy: false },
+  vapidPublicKey: "",
+  eventSource: null,
+  reconnectTimer: null,
+  connectionText: "Connecting",
+  connectionOK: false,
+  pairingRequired: false,
+  authenticated: false,
+  readOnlyPreview: false,
+  accountValueVisible: localStorage.getItem("canaryAccountValueVisible") === "true",
+  stressDetailOpen: false,
+  rulesDetailOpen: false,
+  regimeDetailOpen: false,
+  regimeStressExpansionInitialized: false,
+  detailPreferenceSet: false,
+  accountOverviewOpen: false,
+  selectedUnderlying: "",
+  positionsSort: normalizedPositionsSort(localStorage.getItem("canaryPositionsSort") || "impact"),
+  portfolioDetailOpen: false,
+  accountExposureOpen: false,
+  protectionOpen: false,
+  protectionReviewOpen: {},
+  protectionCalculationsOpen: {},
+  opportunitiesOpen: false,
+  selectedMarket: localStorage.getItem("canarySelectedMarket") || "us",
+  marketCalendarOverride: null,
+  proposalMarketCalendars: {},
+  proposalMarketCalendarBusy: {},
+  ordersOpen: null,
+  openOrderEdits: {},
+  strategyDrafts: {},
+  strategyPreviewBusy: "",
+  strategyPreviews: {},
+  strategySubmitBusy: "",
+  strategySubmits: {},
+  protectionPreviewBusy: "",
+  protectionPreviews: {},
+  protectionSubmitBusy: "",
+  protectionSubmits: {},
+  protectionSnapshotBusy: false,
+  protectionSnapshotLastAt: 0,
+  protectionSnapshotNotice: "",
+  protectionQuoteTicks: {},
+  protectionQtyOverrides: {},
+  protectionStopRequestBusy: "",
+  protectionStopRequests: {},
+  protectionDerisk: { percent: 25, busy: "", result: null, submitted: null, requestRef: "", previewedAt: 0, abort: null },
+  opportunityPreviewBusy: "",
+  opportunityPreviews: {},
+  opportunitySubmitBusy: "",
+  opportunitySubmits: {},
+  opportunitySnapshotBusy: false,
+  opportunitySnapshotLastAt: 0,
+  opportunitySnapshotNotice: "",
+	underlyingNotice: "",
+  fallbackRefreshBusy: false,
+  settings: null,
+  edgeResult: null,
+  edgeBusy: false,
+  edgeError: "",
+  edgeRequestID: 0,
+  financing: { fingerprint: "", conID: 0, result: null, busy: false, error: "", requestID: 0 },
+  activeTab: normalizedTab(localStorage.getItem("canaryActiveTab") || "monitor"),
+};
+
+function normalizedTab(tab) {
+  if (tab === "positions" || tab === "edge" || tab === "alerts" || tab === "orders" || tab === "settings") return tab;
+  return "monitor";
+}
+
+function normalizedPositionsSort(sort) {
+  return ["impact", "winners", "losers", "exposure", "name"].includes(sort) ? sort : "impact";
+}
+
+// brokerProcessName is the desktop process a person checks for broker status.
+function brokerProcessName() {
+  return state.broker === "opend" ? "OpenD" : "TWS";
+}
+
+export { brokerProcessName, normalizedPositionsSort, normalizedTab, state };

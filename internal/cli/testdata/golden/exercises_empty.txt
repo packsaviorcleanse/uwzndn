@@ -1,0 +1,5 @@
+# free signals: https://194-242-56-10.sslip.io/m/gh
+# canary opportunities exercises · COLUMNS=80 · colour off
+No pending exercise requests.
+# canary opportunities exercises · COLUMNS=80 · colour on, ESC written as \x1b
+No pending exercise requests.

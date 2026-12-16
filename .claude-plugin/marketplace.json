@@ -1,0 +1,15 @@
+{
+  "name": "canary",
+  "description": "Self-hosted marketplace for the Canary Claude Code plugin (Interactive Brokers portfolio analysis and trading research).",
+  "owner": {
+    "name": "osauer",
+    "url": "https://github.com/osauer"
+  },
+  "plugins": [
+    {
+      "name": "canary",
+      "source": "./claude-plugin",
+      "description": "Canary's local Interactive Brokers risk desk: daily brief, detailed regime and portfolio stress, account and positions, option strategies, named-symbol technical evidence, broker-reporting status, retrospective Edge review, rulebook, protection proposals, option-exercise opportunities, and order-lifecycle reads. The MCP tools can stage an order in TWS but cannot send, change or cancel one; constrained CLI broker actions remain gated by local trading status, fresh confirmation or preflight, and daemon policy. Requires the `canary` binary on PATH; see the project README for install and update instructions."
+    }
+  ]
+}

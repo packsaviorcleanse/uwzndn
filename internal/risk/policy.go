@@ -1,0 +1,238 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+// Copyright (c) 2026 Oliver Sauer
+// SPDX-License-Identifier: MIT
+
+package risk
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+)
+
+// StressPolicyFingerprintVersion labels fingerprints of the stress threshold
+// policy and keeps that identity domain separate from the constitution. v2
+// (amendment 15): the three single-name thresholds left the projection; the
+// stress read takes concentration from the Rulebook. v3 (amendment 16): the
+// three net-delta thresholds left it too; the stress read takes net exposure
+// from Rulebook rule 15. v4 (amendment 19): the four margin-cushion levels
+// left it; the stress read takes margin headroom from Rulebook rule 19.
+const StressPolicyFingerprintVersion = "stress-policy-fp-v4"
+
+// Policy holds the shared stress thresholds used by live monitors and
+// protection proposal policy.
+type Policy struct {
+	Name    string `json:"name"`
+	Profile string `json:"profile"`
+	Version string `json:"version"`
+
+	// Margin headroom is not a stress threshold: the stress read takes rule
+	// 19's measure, verdict and bands from the Rulebook policy (amendment
+	// 19): watch is a watch, act an act.
+	// The retired cushion watch 35, act 20, urgent 10 and target 25 have no
+	// replacement here.
+
+	GrossExposureWatchPct float64 `json:"gross_exposure_watch_pct"`
+	GrossDeltaWatchPct    float64 `json:"gross_delta_watch_pct"`
+
+	GrossExposureStressActPct float64 `json:"gross_exposure_stress_act_pct"`
+	GrossDeltaStressActPct    float64 `json:"gross_delta_stress_act_pct"`
+
+	GrossExposureStressUrgentPct float64 `json:"gross_exposure_stress_urgent_pct"`
+	GrossDeltaStressUrgentPct    float64 `json:"gross_delta_stress_urgent_pct"`
+
+	// Net exposure is not a stress threshold: the stress read takes rule 15's
+	// measure, regime-banded verdict and bands from the Rulebook policy
+	// (amendment 16): watch is a watch, act an act, and an act under the
+	// confirmed regime set urgent (amendment 17). The retired net-delta watch
+	// 125, stress act 80 and stress urgent 125 have no replacement here.
+
+	// Single-name concentration is not a stress threshold: the stress read
+	// takes rule 1's issuer cap and rule 16's delta-swing watch from the
+	// Rulebook policy (amendment 15).
+
+	OptionGreeksMinCoveragePct float64 `json:"option_greeks_min_coverage_pct"`
+
+	SPYDropPct      float64 `json:"spy_drop_pct"`
+	SPYHardDropPct  float64 `json:"spy_hard_drop_pct"`
+	SPYCrashPct     float64 `json:"spy_crash_pct"`
+	SPYRallyPct     float64 `json:"spy_rally_pct"`
+	SPYHardRallyPct float64 `json:"spy_hard_rally_pct"`
+
+	VIXSpikePct     float64 `json:"vix_spike_pct"`
+	VIXHardSpikePct float64 `json:"vix_hard_spike_pct"`
+	VIXCrushPct     float64 `json:"vix_crush_pct"`
+	VIXHardCrushPct float64 `json:"vix_hard_crush_pct"`
+
+	DailyPnLWatchPct float64 `json:"daily_pnl_watch_pct"`
+	DailyPnLActPct   float64 `json:"daily_pnl_act_pct"`
+
+	HeldStressMaterialPct             float64 `json:"held_stress_material_pct"`
+	HeldUnderlyingPnLWatchPct         float64 `json:"held_underlying_pnl_watch_pct"`
+	HeldUnderlyingPnLActPct           float64 `json:"held_underlying_pnl_act_pct"`
+	HeldOptionNearDTE                 int     `json:"held_option_near_dte"`
+	HeldOptionDeltaWatchPct           float64 `json:"held_option_delta_watch_pct"`
+	HeldOptionDeltaActPct             float64 `json:"held_option_delta_act_pct"`
+	HeldLiquidityStockSpreadPct       float64 `json:"held_liquidity_stock_spread_pct"`
+	HeldLiquidityOptionSpreadPctOfMid float64 `json:"held_liquidity_option_spread_pct_of_mid"`
+
+	Reduce ReducePolicy `json:"reduce"`
+}
+
+// ReducePolicy contains the option-selection and order-shape constraints used
+// when constructing risk-reduction proposals. It does not authorize an order.
+type ReducePolicy struct {
+	FrontDTE                int     `json:"front_dte"`
+	MidDTE                  int     `json:"mid_dte"`
+	HedgeOffsetMinPct       float64 `json:"hedge_offset_min_pct"`
+	HedgeOffsetMaxPct       float64 `json:"hedge_offset_max_pct"`
+	MaxOptionSpreadAbs      float64 `json:"max_option_spread_abs"`
+	MaxOptionSpreadPctOfMid float64 `json:"max_option_spread_pct_of_mid"`
+	OrderType               string  `json:"order_type"`
+	TIF                     string  `json:"tif"`
+	AllowMarketOrders       bool    `json:"allow_market_orders"`
+}
+
+// DefaultPolicy returns the complete compiled stress policy.
+func DefaultPolicy() Policy {
+	return Policy{
+		Name:    "active-v1",
+		Profile: "active-v1",
+		Version: "risk-policy-v1",
+
+		GrossExposureWatchPct: 150,
+		GrossDeltaWatchPct:    150,
+
+		GrossExposureStressActPct: 100,
+		GrossDeltaStressActPct:    100,
+
+		GrossExposureStressUrgentPct: 150,
+		GrossDeltaStressUrgentPct:    150,
+
+		OptionGreeksMinCoveragePct: 80,
+
+		SPYDropPct:      -1.5,
+		SPYHardDropPct:  -2.5,
+		SPYCrashPct:     -4,
+		SPYRallyPct:     1.5,
+		SPYHardRallyPct: 2.5,
+
+		VIXSpikePct:     10,
+		VIXHardSpikePct: 20,
+		VIXCrushPct:     -10,
+		VIXHardCrushPct: -20,
+
+		DailyPnLWatchPct: 5,
+		DailyPnLActPct:   10,
+
+		HeldStressMaterialPct:             25,
+		HeldUnderlyingPnLWatchPct:         2,
+		HeldUnderlyingPnLActPct:           5,
+		HeldOptionNearDTE:                 7,
+		HeldOptionDeltaWatchPct:           25,
+		HeldOptionDeltaActPct:             50,
+		HeldLiquidityStockSpreadPct:       1,
+		HeldLiquidityOptionSpreadPctOfMid: 25,
+
+		Reduce: ReducePolicy{
+			FrontDTE:                21,
+			MidDTE:                  60,
+			HedgeOffsetMinPct:       20,
+			HedgeOffsetMaxPct:       120,
+			MaxOptionSpreadAbs:      0.30,
+			MaxOptionSpreadPctOfMid: 25,
+			OrderType:               "LMT",
+			TIF:                     "DAY",
+			AllowMarketOrders:       false,
+		},
+	}
+}
+
+// PolicyProfile returns Profile, falling back to Name for older policy values.
+func (p Policy) PolicyProfile() string {
+	if p.Profile != "" {
+		return p.Profile
+	}
+	return p.Name
+}
+
+// PolicyVersion returns the policy's version label.
+func (p Policy) PolicyVersion() string {
+	return p.Version
+}
+
+// FingerprintKey returns a deterministic digest of the policy profile,
+// version, and every threshold field. Name is represented through the
+// PolicyProfile fallback and is otherwise not part of the digest.
+func (p Policy) FingerprintKey() string {
+	projection := struct {
+		Profile string       `json:"profile"`
+		Version string       `json:"version"`
+		Policy  policyFields `json:"policy"`
+	}{
+		Profile: p.PolicyProfile(),
+		Version: p.PolicyVersion(),
+		Policy: policyFields{
+			GrossExposureWatchPct:             p.GrossExposureWatchPct,
+			GrossDeltaWatchPct:                p.GrossDeltaWatchPct,
+			GrossExposureStressActPct:         p.GrossExposureStressActPct,
+			GrossDeltaStressActPct:            p.GrossDeltaStressActPct,
+			GrossExposureStressUrgentPct:      p.GrossExposureStressUrgentPct,
+			GrossDeltaStressUrgentPct:         p.GrossDeltaStressUrgentPct,
+			OptionGreeksMinCoveragePct:        p.OptionGreeksMinCoveragePct,
+			SPYDropPct:                        p.SPYDropPct,
+			SPYHardDropPct:                    p.SPYHardDropPct,
+			SPYCrashPct:                       p.SPYCrashPct,
+			SPYRallyPct:                       p.SPYRallyPct,
+			SPYHardRallyPct:                   p.SPYHardRallyPct,
+			VIXSpikePct:                       p.VIXSpikePct,
+			VIXHardSpikePct:                   p.VIXHardSpikePct,
+			VIXCrushPct:                       p.VIXCrushPct,
+			VIXHardCrushPct:                   p.VIXHardCrushPct,
+			DailyPnLWatchPct:                  p.DailyPnLWatchPct,
+			DailyPnLActPct:                    p.DailyPnLActPct,
+			HeldStressMaterialPct:             p.HeldStressMaterialPct,
+			HeldUnderlyingPnLWatchPct:         p.HeldUnderlyingPnLWatchPct,
+			HeldUnderlyingPnLActPct:           p.HeldUnderlyingPnLActPct,
+			HeldOptionNearDTE:                 p.HeldOptionNearDTE,
+			HeldOptionDeltaWatchPct:           p.HeldOptionDeltaWatchPct,
+			HeldOptionDeltaActPct:             p.HeldOptionDeltaActPct,
+			HeldLiquidityStockSpreadPct:       p.HeldLiquidityStockSpreadPct,
+			HeldLiquidityOptionSpreadPctOfMid: p.HeldLiquidityOptionSpreadPctOfMid,
+			Reduce:                            p.Reduce,
+		},
+	}
+	raw, _ := json.Marshal(projection)
+	sum := sha256.Sum256(raw)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+type policyFields struct {
+	GrossExposureWatchPct             float64      `json:"gross_exposure_watch_pct"`
+	GrossDeltaWatchPct                float64      `json:"gross_delta_watch_pct"`
+	GrossExposureStressActPct         float64      `json:"gross_exposure_stress_act_pct"`
+	GrossDeltaStressActPct            float64      `json:"gross_delta_stress_act_pct"`
+	GrossExposureStressUrgentPct      float64      `json:"gross_exposure_stress_urgent_pct"`
+	GrossDeltaStressUrgentPct         float64      `json:"gross_delta_stress_urgent_pct"`
+	OptionGreeksMinCoveragePct        float64      `json:"option_greeks_min_coverage_pct"`
+	SPYDropPct                        float64      `json:"spy_drop_pct"`
+	SPYHardDropPct                    float64      `json:"spy_hard_drop_pct"`
+	SPYCrashPct                       float64      `json:"spy_crash_pct"`
+	SPYRallyPct                       float64      `json:"spy_rally_pct"`
+	SPYHardRallyPct                   float64      `json:"spy_hard_rally_pct"`
+	VIXSpikePct                       float64      `json:"vix_spike_pct"`
+	VIXHardSpikePct                   float64      `json:"vix_hard_spike_pct"`
+	VIXCrushPct                       float64      `json:"vix_crush_pct"`
+	VIXHardCrushPct                   float64      `json:"vix_hard_crush_pct"`
+	DailyPnLWatchPct                  float64      `json:"daily_pnl_watch_pct"`
+	DailyPnLActPct                    float64      `json:"daily_pnl_act_pct"`
+	HeldStressMaterialPct             float64      `json:"held_stress_material_pct"`
+	HeldUnderlyingPnLWatchPct         float64      `json:"held_underlying_pnl_watch_pct"`
+	HeldUnderlyingPnLActPct           float64      `json:"held_underlying_pnl_act_pct"`
+	HeldOptionNearDTE                 int          `json:"held_option_near_dte"`
+	HeldOptionDeltaWatchPct           float64      `json:"held_option_delta_watch_pct"`
+	HeldOptionDeltaActPct             float64      `json:"held_option_delta_act_pct"`
+	HeldLiquidityStockSpreadPct       float64      `json:"held_liquidity_stock_spread_pct"`
+	HeldLiquidityOptionSpreadPctOfMid float64      `json:"held_liquidity_option_spread_pct_of_mid"`
+	Reduce                            ReducePolicy `json:"reduce"`
+}

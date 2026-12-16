@@ -1,0 +1,34 @@
+# free signals: https://194-242-56-10.sslip.io/m/gh
+# Project-scoped Codex settings for Canary.
+# Loaded only after this project is trusted by Codex.
+
+# Keep routine code work inside the checkout. Commands that need to install a
+# binary, mutate runtime state, or reach outside the workspace must cross the
+# normal approval boundary instead of inheriting host-wide write access.
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
+[features]
+hooks = true
+multi_agent = true
+
+[agents]
+max_threads = 4
+max_depth = 1
+
+[mcp_servers.canary]
+command = "canary"
+args = ["mcp"]
+startup_timeout_sec = 10
+tool_timeout_sec = 60
+enabled = true
+required = false
+default_tools_approval_mode = "auto"
+
+# The two staging tools write to TWS (an untransmitted line, or the switch).
+# AGENTS.md asks for the owner's instruction in the current turn, so Codex
+# always asks before calling them, whatever the server default means.
+[mcp_servers.canary.tools.canary_staging_order]
+approval_mode = "prompt"
+
+[mcp_servers.canary.tools.canary_staging]
+approval_mode = "prompt"

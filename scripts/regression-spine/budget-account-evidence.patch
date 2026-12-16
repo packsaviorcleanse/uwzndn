@@ -1,0 +1,22 @@
+diff --git a/internal/daemon/proposal_budget.go b/internal/daemon/proposal_budget.go
+index c557c7a..b4a88d5 100644
+--- a/internal/daemon/proposal_budget.go
++++ b/internal/daemon/proposal_budget.go
+@@ -88,14 +88,10 @@ func (e *proposalEngine) budgetGovernorInput(acct *rpc.AccountResult, now time.T
+ 		// takes it: bound to this broker scope and policy, never re-measured.
+ 		in.Rules, _ = server.cachedRulebookResult(server.currentRulebookBinding(), rulesPreviewTTL, server.orderNow().UTC())
+ 	}
+-	if acct != nil && currentPortfolioAuthority(acct.Authority) && acct.AccountID == acct.Authority.Scope.AccountID &&
+-		acct.Authority.Fields != nil && acct.Authority.Fields.BaseCurrency && normCcy(acct.BaseCurrency) != "" {
+-		in.AccountBaseCurrency = normCcy(acct.BaseCurrency)
+-		if acct.Authority.Fields.NetLiquidation && positiveFinite(acct.NetLiquidation) {
++	if acct != nil {
++		in.AccountBaseCurrency = acct.BaseCurrency
++		if acct.NetLiquidation > 0 {
+ 			in.NLVBase = new(acct.NetLiquidation)
+-		}
+-		// Legacy scalar zeros are not evidence that the broker observed zero.
+-		if acct.Authority.Fields.AvailableFunds && !math.IsNaN(acct.AvailableFunds) && !math.IsInf(acct.AvailableFunds, 0) {
+ 			in.AvailableFundsBase = new(acct.AvailableFunds)
+ 		}
+ 	}

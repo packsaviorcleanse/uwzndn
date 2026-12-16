@@ -1,0 +1,60 @@
+# 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+# Build artifacts
+/bin/
+/dist/
+/docs-html
+*.log
+
+# Cache files
+*.bak
+*.tmp
+__pycache__/
+*.pyc
+
+# Cloudflare Worker local artifacts
+cloudflare/remote-relay/node_modules/
+cloudflare/remote-relay/.wrangler/
+cloudflare/remote-relay/.dev.vars
+
+# Embedded Canary app test dependencies
+internal/app/web/node_modules/
+
+# Release-only MCP Bundle tooling
+tools/mcpb/node_modules/
+
+# OS / editor noise
+**/.DS_Store
+.idea/
+.vscode/
+
+# Local scratch: Go's package walk skips _tmp/.
+/_tmp/
+
+# Local test outputs
+/test/integration/run-*/
+
+# Personal Claude Code state.
+.claude/settings.local.json
+.claude/worktrees/
+.claude/scheduled_tasks.lock
+
+# Claude Code agent worktrees — created at the repo root with
+# <adjective>-<noun>-<6 hex chars> names (e.g. optimistic-newton-2eb23f/)
+/*-*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]/
+
+# Working artefacts that aren't part of the source tree. Root HTML is a
+# scratch page by definition: real pages live under docs/, built into
+# dist/pages for GitHub Pages. Scratch pages can carry real account figures,
+# so git refusing the add is the first line of defence;
+# scripts/check-no-account-data.sh in `make check` is the backstop.
+/*.html
+*lab*.html
+*scratch*
+/HANDOFF.md
+/reports/
+tmp/
+
+# Backtest evidence is captured on demand, never checked in: a corpus stored
+# beside the unit-test fixtures stops being regenerated and becomes a record of
+# whatever the engine believed on the day it was captured.
+build/backtest/

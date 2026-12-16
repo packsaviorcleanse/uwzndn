@@ -1,0 +1,42 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/env bash \"$(git rev-parse --show-toplevel)/scripts/ci-status.sh\"",
+            "timeout": 20,
+            "statusMessage": "Checking main CI"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|exec_command|shell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/env bash \"$(git rev-parse --show-toplevel)/.codex/hooks/canary-pre-tool-use.sh\"",
+            "timeout": 10,
+            "statusMessage": "Checking Canary command safety"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "Bash|exec_command|shell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/env bash \"$(git rev-parse --show-toplevel)/.codex/hooks/canary-pre-tool-use.sh\"",
+            "timeout": 10,
+            "statusMessage": "Checking Canary approval safety"
+          }
+        ]
+      }
+    ]
+  }
+}

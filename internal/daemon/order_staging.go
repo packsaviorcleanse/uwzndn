@@ -1,0 +1,762 @@
+// Copyright (c) 2026 Oliver Sauer
+// SPDX-License-Identifier: MIT
+
+package daemon
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/osauer/canary/v4/internal/config"
+	"github.com/osauer/canary/v4/internal/discover"
+	"github.com/osauer/canary/v4/internal/rpc"
+	"github.com/osauer/canary/v4/internal/rpc/api"
+	ibkrlib "github.com/osauer/canary/v4/pkg/ibkr"
+)
+
+// Order staging: Canary writes one reviewed order to TWS without the transmit
+// flag, where it waits as an untransmitted line until a person transmits or
+// deletes it. Nothing reaches the market from Canary. It is served by every
+// build, and in the standard build it is on from the start.
+//
+// What bounds it: the stage-only sender cannot write a transmitting frame
+// (pkg/ibkr/stage_order.go); a staging review mints a token of its own scope
+// that no placing path accepts; the review runs every check an order preview
+// runs (pins, order limits, mandate, broker WhatIf); the freeze refuses it;
+// and risk-policy.toml [order_limits] caps how many orders may wait and how
+// many may be staged within 24 hours.
+
+const orderStagingRefusedCode = rpc.CodeOrderStagingRefused
+
+// errStagingRefused marks every refusal to stage: the caller reads "not
+// staged" and the reason, under the code order_staging_refused.
+var errStagingRefused = errors.New("not staged")
+
+// stagedOrderRefreshWait bounds the open-order read a staging status makes.
+const stagedOrderRefreshWait = 3 * time.Second
+
+// errOrderStagingOff is the refusal while staging is switched off.
+var errOrderStagingOff = fmt.Errorf("%w: order staging is switched off; turn it on with `canary staging on` or the canary_staging tool", errStagingRefused)
+
+// stagingConfig overlays the staging gate on the configuration. Where
+// config.toml enables trading, its mode and pins stand and nothing changes.
+// Where it does not, the account staging is tied to supplies the pin, the
+// mode follows the kind of that account, and the client ID in use is the
+// pinned one. The overlay is read only on the staging gate.
+func (s *Server) stagingConfig(cfg config.Resolved) config.Resolved {
+	if s == nil || s.opendBroker.opend != nil || cfg.Trading.WithDefaults().Mode != config.TradingModeDisabled {
+		return cfg
+	}
+	account := strings.TrimSpace(cfg.Gateway.Account)
+	if account == "" {
+		account = strings.TrimSpace(s.orders.orderStaging.snapshot().PinAccount)
+	}
+	if account == "" {
+		// Not tied yet: a review reads the account TWS is logged into. The
+		// tie is recorded when the first order is staged, never by a review.
+		account = strings.TrimSpace(s.connectedGatewayAccount())
+	}
+	if !brokerScopeAccountConcrete(account) {
+		return cfg
+	}
+	switch accountModeForStatus(0, account) {
+	case rpc.AccountModePaper:
+		cfg.Trading.Mode = config.TradingModePaper
+	case rpc.AccountModeLive:
+		cfg.Trading.Mode = config.TradingModeLive
+	default:
+		return cfg
+	}
+	cfg.Gateway.Account = account
+	if cfg.Gateway.ClientID == nil {
+		cfg.Gateway.ClientID = new(cfg.Gateway.ClientIDOrDefault())
+	}
+	return cfg
+}
+
+// stagingGatewayRefusal refuses staging where no person could transmit the
+// order: OpenD, and IB Gateway, which has no order window.
+func (s *Server) stagingGatewayRefusal(ep discover.Endpoint) error {
+	if s != nil && s.opendBroker.opend != nil {
+		return fmt.Errorf("%w: Canary does not send orders through OpenD", errStagingRefused)
+	}
+	port := ep.Port
+	if port == 0 && s != nil && s.cfg != nil && s.cfg.Gateway.Port != nil {
+		port = *s.cfg.Gateway.Port
+	}
+	if port == 4001 || port == 4002 {
+		return fmt.Errorf("%w: Canary is connected to IB Gateway, which has no order window to transmit a staged order from; staging needs TWS", errStagingRefused)
+	}
+	return nil
+}
+
+// stagingStatusForReview returns the trading status a staging review runs
+// on. A review ties staging to no account; staging the first order does.
+func (s *Server) stagingStatusForReview(ep discover.Endpoint) (rpc.TradingStatus, error) {
+	if s == nil || s.orders.orderStaging == nil {
+		return rpc.TradingStatus{}, fmt.Errorf("%w: order staging is unavailable", errStagingRefused)
+	}
+	if s.orders.orderStaging.snapshot().Disabled {
+		return rpc.TradingStatus{}, errOrderStagingOff
+	}
+	if err := s.stagingGatewayRefusal(ep); err != nil {
+		return rpc.TradingStatus{}, err
+	}
+	if err := s.orders.orderStaging.unreadableRefusal(); err != nil {
+		return rpc.TradingStatus{}, err
+	}
+	if err := s.stagingAccountRefusal(); err != nil {
+		return rpc.TradingStatus{}, err
+	}
+	if err := s.stagingReadOnlyRefusal(); err != nil {
+		return rpc.TradingStatus{}, err
+	}
+	status := s.stagingTradingStatus(ep)
+	if status.Mode == config.TradingModeDisabled {
+		return rpc.TradingStatus{}, fmt.Errorf("%w: staging is not tied to an account yet and TWS has not named one; connect TWS and try again", errStagingRefused)
+	}
+	return status, nil
+}
+
+// stagingReadOnlyRefusal refuses staging while TWS reports its Read-Only
+// API setting on: TWS then rejects every order frame, staged ones included.
+// A setting TWS has not reported refuses nothing.
+func (s *Server) stagingReadOnlyRefusal() error {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	epoch := s.connectorEpoch
+	s.mu.Unlock()
+	d, ok := s.gateway.gatewaySetup.get(epoch)
+	if !ok || d.State != "observed" || d.Settings == nil || d.Settings.ReadOnly == nil || !*d.Settings.ReadOnly {
+		return nil
+	}
+	return fmt.Errorf("%w: TWS has Read-Only API switched on, so it accepts no order from Canary, not even one that waits for you. To use order staging, untick Read-Only API in TWS under Global Configuration, API, Settings. That setting is yours to weigh: with it off, TWS accepts orders from programs on this computer", errStagingRefused)
+}
+
+// stagingAccountRefusal refuses staging while TWS is logged into another
+// account than the one staging is tied to. Only a person at a terminal moves
+// the tie.
+func (s *Server) stagingAccountRefusal() error {
+	if s == nil || s.cfg != nil && (s.cfg.Trading.WithDefaults().Mode != config.TradingModeDisabled || strings.TrimSpace(s.cfg.Gateway.Account) != "") {
+		return nil
+	}
+	pin := strings.TrimSpace(s.orders.orderStaging.snapshot().PinAccount)
+	connected := strings.TrimSpace(s.connectedGatewayAccount())
+	if pin == "" || connected == "" || !accountMismatchesConnected(pin, connected) {
+		return nil
+	}
+	return fmt.Errorf("%w: order staging is tied to another account than the one TWS is logged into now. To stage orders on this account, run `canary staging on` in a terminal yourself; an assistant cannot move the tie", errStagingRefused)
+}
+
+// pinStagingAccount ties staging to the connected session's account. It
+// keeps an existing tie unless repin is set, and repin is honoured only for
+// a person at a terminal: an assistant can tie staging once, at the first
+// staged order, and can never move the tie to another account.
+func (s *Server) pinStagingAccount(ctx context.Context, origin string, repin bool) error {
+	repin = repin && origin == rpc.OrderOriginHumanTTY
+	account := strings.TrimSpace(s.connectedGatewayAccount())
+	if !brokerScopeAccountConcrete(account) {
+		return fmt.Errorf("%w: staging is not tied to an account yet and TWS has not named one; connect TWS and try again", errStagingRefused)
+	}
+	now := s.orderNow()
+	_, err := s.orders.orderStaging.update(ctx, func(d *orderStagingData) error {
+		if d.PinAccount != "" && !repin {
+			return nil
+		}
+		if strings.EqualFold(d.PinAccount, account) {
+			return nil
+		}
+		d.PinAccount, d.PinnedAt, d.PinnedBy = account, now, normalizedWriteOrigin(origin)
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("%w: record the staging account: %v", errStagingRefused, err)
+	}
+	return nil
+}
+
+// The shapes staging admits: a stock or ETF (STK) or one listed option
+// contract (OPT), bought or sold at an explicit limit, for the day, in
+// regular hours, standing alone. Everything else is placed by the person in
+// TWS: combinations, rolls, trails, attached stops, entry links, strategy
+// groups, bonds, FX, futures, Adaptive, OCA groups and orders outside regular
+// hours. A sold option that opens a short is admitted only where
+// [order_limits].allow_option_sell_to_open allows it, as for a placed order
+// (validateOrderRiskAuthority).
+//
+// What bounds a staged option: the order caps (max_option_contracts and the
+// notional cap at quantity x limit x multiplier), the premium limits per name
+// and for the book, which count the premium of every staged option buy still
+// waiting (addStagedOptionPremium), the sell-to-open permission (off by
+// default), the cover rule, the broker's WhatIf, the two staging caps, one
+// waiting order per underlying and the person's Transmit in TWS.
+
+// stagedSecType reports whether staging supports a security type, as a
+// request names it ("" is a stock).
+func stagedSecType(secType string) (option, ok bool) {
+	switch strings.ToUpper(strings.TrimSpace(secType)) {
+	case "", "STK":
+		return false, true
+	case "OPT":
+		return true, true
+	}
+	return false, false
+}
+
+// validateStageOrderRequest refuses, before any broker work, a request for a
+// shape staging does not support.
+func validateStageOrderRequest(p rpc.OrderPreviewParams) error {
+	option, ok := stagedSecType(p.Contract.SecType)
+	switch {
+	case !ok:
+		return errBadRequest("only a stock or ETF (sec_type STK) or one option contract (OPT) can be staged; place any other order yourself in TWS")
+	case p.LimitPrice == nil || *p.LimitPrice <= 0:
+		return errBadRequest("a staged order needs a limit price")
+	case p.OrderType != "" && !strings.EqualFold(strings.TrimSpace(p.OrderType), rpc.OrderTypeLMT):
+		return errBadRequest("only limit orders can be staged")
+	case p.TIF != "" && !strings.EqualFold(strings.TrimSpace(p.TIF), "DAY"):
+		return errBadRequest("only day orders can be staged")
+	case p.OutsideRTH:
+		return errBadRequest("a staged order works in regular hours only")
+	case p.Bounded != nil || p.Allowance != nil:
+		return errBadRequest("a staged order is staged at the limit given; Canary never picks its price")
+	case p.Trail != nil || p.AttachedStop != nil || p.BondOrder != nil || p.FX != nil || strings.TrimSpace(p.AdaptivePriority) != "":
+		return errBadRequest("only a plain limit order for a stock, an ETF or one option contract can be staged")
+	case option && (strings.TrimSpace(p.Contract.Expiry) == "" || p.Contract.Strike <= 0 || strings.TrimSpace(p.Contract.Right) == ""):
+		return errBadRequest("a staged option names its expiry, strike and right")
+	}
+	return nil
+}
+
+// validateStageOrderDraft is the same rule on the reviewed draft, the one the
+// token signs: a stock or ETF, or one exactly resolved option contract, at a
+// limit, for the day, standing alone.
+func validateStageOrderDraft(draft rpc.OrderDraft) error {
+	c := draft.Contract
+	contract := strings.EqualFold(c.SecType, "STK") ||
+		strings.EqualFold(c.SecType, "OPT") && c.ConID > 0 && len(strings.TrimSpace(c.Expiry)) == 8 && c.Strike > 0 &&
+			(strings.EqualFold(c.Right, "C") || strings.EqualFold(c.Right, "P")) && c.Multiplier > 0
+	plain := contract &&
+		strings.EqualFold(draft.OrderType, rpc.OrderTypeLMT) && draft.LimitPrice > 0 &&
+		strings.EqualFold(draft.TIF, "DAY") && !draft.OutsideRTH && draft.Quantity > 0 &&
+		draft.Trail == nil && draft.AttachedStop == nil && draft.EntryLink == nil && draft.StrategyGroup == nil &&
+		draft.Bond == nil && draft.FX == nil && draft.AdaptivePriority == "" && draft.OCAGroup == "" && draft.OCAType == 0
+	if !plain {
+		return errBadRequest("only a plain limit day order for a stock, an ETF or one exactly named option contract can be staged; place any other order yourself in TWS")
+	}
+	return nil
+}
+
+// stagedOrderRecord is the staging record of a reviewed draft: the order and,
+// for an option, the contract a person finds waiting in TWS.
+func stagedOrderRecord(draft rpc.OrderDraft) rpc.StagedOrder {
+	c := draft.Contract
+	o := rpc.StagedOrder{Action: draft.Action, Quantity: draft.Quantity, Symbol: c.Symbol, Currency: c.Currency, LimitPrice: draft.LimitPrice, TIF: draft.TIF, ConID: c.ConID}
+	if strings.EqualFold(c.SecType, "OPT") {
+		o.SecType, o.Expiry, o.Strike = "OPT", c.Expiry, c.Strike
+		o.Right, o.TradingClass, o.LocalSymbol, o.Multiplier = strings.ToUpper(c.Right), c.TradingClass, c.LocalSymbol, contractMultiplier(c)
+	}
+	return o
+}
+
+func (s *Server) handleOrderStage(ctx context.Context, req *rpc.Request) (*rpc.OrderStageResult, error) {
+	var p rpc.OrderStageParams
+	if err := decodeFor(api.OrderStage, req.Params, &p); err != nil {
+		return nil, err
+	}
+	s.brokerWrites.brokerWriteMu.Lock()
+	defer s.brokerWrites.brokerWriteMu.Unlock()
+	return s.stageOrder(ctx, p)
+}
+
+// stageOrder writes the order a staging review signed to TWS, untransmitted.
+// The caller holds brokerWriteMu.
+func (s *Server) stageOrder(ctx context.Context, p rpc.OrderStageParams) (*rpc.OrderStageResult, error) {
+	if s == nil || s.orders.orderStaging == nil {
+		return nil, fmt.Errorf("%w: order staging is unavailable", errStagingRefused)
+	}
+	if s.orders.orderStaging.snapshot().Disabled {
+		return nil, errOrderStagingOff
+	}
+	s.mu.Lock()
+	ep := s.endpoint
+	s.mu.Unlock()
+	if err := s.stagingGatewayRefusal(ep); err != nil {
+		return nil, err
+	}
+	if err := s.stagingAccountRefusal(); err != nil {
+		return nil, err
+	}
+	if err := s.stagingReadOnlyRefusal(); err != nil {
+		return nil, err
+	}
+	auth, binding, bindingErr := s.authorizeBrokerStageTransaction(p.Origin)
+	if !auth.Allowed {
+		return nil, tradingBlockersError(auth.Blockers)
+	}
+	status := auth.Status
+	payload, err := s.verifyPreviewTokenForStage(p.PreviewToken)
+	if err != nil {
+		return nil, err
+	}
+	draft := payload.Draft
+	if err := validateStageOrderDraft(draft); err != nil {
+		return nil, err
+	}
+	if err := s.outsideHoursRefusal(draft.Contract, draft.OrderType, draft.OutsideRTH, s.orderNow()); err != nil {
+		return nil, err
+	}
+	if err := s.uncoveredShortRefusal(ctx, status, draft, payload.Position, payload.HandPlaced, orderPreviewReplaceTarget{}); err != nil {
+		return nil, err
+	}
+	if draft.Add != nil && len(draft.Add.Plan.Warnings) > 0 {
+		// A placed Add needs its warnings acknowledged by the person; a
+		// staged one has nobody to ask before it is written.
+		return nil, fmt.Errorf("%w: this buy adds to a position and its review carries warnings; place it yourself in TWS", errStagingRefused)
+	}
+	if bindingErr != nil {
+		return nil, bindingErr
+	}
+	if err := s.bindPreviewOrderRiskAuthority(ctx, &binding, status, payload, draft); err != nil {
+		return nil, err
+	}
+	maxWaiting, maxPerDay, err := s.stagedOrderCaps()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", errStagingRefused, err)
+	}
+
+	now := s.orderNow()
+	record := stagedOrderRecord(draft)
+	if fee, ok := cashSweepFeeUpper(&rpc.OrderPreviewResult{WhatIf: payload.WhatIf}, draft.Contract.Currency); ok {
+		record.FeeUpper = new(fee)
+	}
+	record.OrderRef, record.ClientID, record.Account, record.Mode, record.Endpoint = draft.OrderRef, status.ClientID, status.Account, status.Mode, status.Endpoint
+	record.Origin, record.StagedAt, record.State = normalizedWriteOrigin(p.Origin), now, rpc.StagedOrderWaiting
+	if strings.TrimSpace(record.OrderRef) == "" {
+		return nil, fmt.Errorf("%w: the reviewed order carries no reference", errStagingRefused)
+	}
+	// The record is written before the frame: the caps are judged and the
+	// slot taken in one stored step, a review can be staged once, and an
+	// order that may have reached TWS is never without a record.
+	tieHere := s.cfg == nil || s.cfg.Trading.WithDefaults().Mode == config.TradingModeDisabled && strings.TrimSpace(s.cfg.Gateway.Account) == ""
+	tied := false
+	if _, err := s.orders.orderStaging.update(ctx, func(d *orderStagingData) error {
+		tied = false
+		if tieHere && strings.TrimSpace(d.PinAccount) == "" {
+			// First use: the order that passed every check ties staging to
+			// its account, in the stored step that takes its slot. A request
+			// that stages nothing ties nothing.
+			if !brokerScopeAccountConcrete(record.Account) {
+				return fmt.Errorf("%w: TWS names no single account to tie staging to", errStagingRefused)
+			}
+			d.PinAccount, d.PinnedAt, d.PinnedBy = record.Account, now, record.Origin
+			tied = true
+		}
+		if d.Disabled {
+			return errOrderStagingOff
+		}
+		for _, o := range d.Orders {
+			if o.OrderRef == record.OrderRef {
+				return fmt.Errorf("%w: this review was already staged; review the order again to stage another", errStagingRefused)
+			}
+		}
+		if waiting, ok := d.waitingFor(record.Symbol, record.Currency, record.Account, now); ok {
+			return errStagedSameUnderlying(waiting)
+		}
+		waiting, today := d.counts(record.Account, now)
+		if waiting >= maxWaiting {
+			return fmt.Errorf("%w: %d staged orders already wait in TWS, the most risk-policy.toml allows (order_limits.max_staged_waiting); transmit or delete them in TWS first. A deleted one stops counting 24 hours after it was staged", errStagingRefused, waiting)
+		}
+		if today >= maxPerDay {
+			return fmt.Errorf("%w: %d orders were staged in the last 24 hours, the most risk-policy.toml allows (order_limits.max_staged_per_day)", errStagingRefused, today)
+		}
+		d.Orders = append(d.Orders, record)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	forget := func() {
+		if _, err := s.orders.orderStaging.update(context.Background(), func(d *orderStagingData) error {
+			kept := d.Orders[:0]
+			for _, o := range d.Orders {
+				if o.OrderRef != record.OrderRef {
+					kept = append(kept, o)
+				}
+			}
+			d.Orders = kept
+			if tied && d.PinAccount == record.Account && d.PinnedAt.Equal(now) {
+				// The order that tied staging to its account was not sent:
+				// the tie it wrote goes with it.
+				d.PinAccount, d.PinnedAt, d.PinnedBy = "", time.Time{}, ""
+			}
+			return nil
+		}); err != nil {
+			s.warnf("staged order %s: remove unsent record: %v", record.OrderRef, err)
+		}
+	}
+
+	if err := s.requireBrokerWriteTransactionCurrent(binding); err != nil {
+		forget()
+		return nil, err
+	}
+	contract := previewIBKRStrategyContract(draft)
+	order := previewIBKROrderForStatus(draft, status)
+	if err := s.sendBoundStagedOrder(ctx, binding, status, contract, order); err != nil {
+		if ibkrlib.SendDispositionOf(err) == ibkrlib.SendDispositionDefinitelyUnsent {
+			forget()
+			return nil, fmt.Errorf("the order was not staged: %w", err)
+		}
+		// The frame may have reached TWS. The record stays, with the order
+		// ID the sender claimed, so the order counts against the caps, a
+		// later broker report can find it, and the person is told to look.
+		if order.OrderID > 0 {
+			if _, uerr := s.orders.orderStaging.update(context.Background(), func(d *orderStagingData) error {
+				for i, o := range d.Orders {
+					if o.OrderRef == record.OrderRef {
+						d.Orders[i].OrderID = order.OrderID
+					}
+				}
+				return nil
+			}); uerr != nil {
+				s.warnf("staged order %s: record broker order ID %d: %v", record.OrderRef, order.OrderID, uerr)
+			}
+		}
+		return nil, &orderTransmitError{err: fmt.Errorf("the order may have reached TWS; look for an untransmitted %s %s line there before staging it again: %w", record.Action, record.ContractLabel(), err)}
+	}
+	record.OrderID = order.OrderID
+	if order.ClientID != 0 {
+		record.ClientID = order.ClientID
+	}
+	data, err := s.orders.orderStaging.update(ctx, func(d *orderStagingData) error {
+		for i, o := range d.Orders {
+			if o.OrderRef == record.OrderRef {
+				d.Orders[i].OrderID, d.Orders[i].ClientID = record.OrderID, record.ClientID
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		s.warnf("staged order %s: record broker order ID %d: %v", record.OrderRef, record.OrderID, err)
+		data = s.orders.orderStaging.snapshot()
+	}
+	waiting, today := data.counts(record.Account, now)
+	s.infof("order staged untransmitted in TWS: %s %d %s limit %g, order %d, origin %s", record.Action, record.Quantity, record.ContractLabel(), record.LimitPrice, record.OrderID, record.Origin)
+	return &rpc.OrderStageResult{
+		Staged: true, Order: record, Waiting: waiting, Today: today, AsOf: now,
+		Where: fmt.Sprintf("The order waits in TWS as an untransmitted %s %s line on account %s. Nothing is sent to the market until you press Transmit on that line in TWS; delete the line there to drop it. Canary cannot see or withdraw it while it waits. Canary reviewed it at %s: it is a day order, and transmitted on a later day it works then, at this limit, without a new review.", record.Action, record.ContractLabel(), record.Account, now.UTC().Format("2006-01-02 15:04 UTC")),
+	}, nil
+}
+
+// stagedOrderCaps reads the staging caps from the risk policy in force.
+func (s *Server) stagedOrderCaps() (waiting, perDay int, err error) {
+	mgr := s.policies.riskPolicies.snapshot()
+	if mgr.policy == nil {
+		return 0, 0, errors.New("no risk policy is loaded, so no order can be staged (canary policy ensure)")
+	}
+	return mgr.policy.OrderLimits.StagedOrderCaps()
+}
+
+// sendBoundStagedOrder is the staging counterpart of
+// submitBoundConfiguredOrder: the same publication check, authorization
+// re-read and wire guard, ending in the stage-only sender.
+func (s *Server) sendBoundStagedOrder(ctx context.Context, binding brokerWriteTransactionBinding, status rpc.TradingStatus, contract *ibkrlib.Contract, order *ibkrlib.RawOrder) error {
+	unsent := func(err error) error {
+		return ibkrlib.WithSendDisposition(err, ibkrlib.SendDispositionDefinitelyUnsent)
+	}
+	if err := ctx.Err(); err != nil {
+		return unsent(err)
+	}
+	entered := false
+	err := s.withBoundBrokerWriteTransaction(binding, func() error {
+		entered = true
+		if err := ctx.Err(); err != nil {
+			return unsent(err)
+		}
+		auth := s.brokerStageAuthorization(status)
+		if !auth.Allowed {
+			return unsent(tradingBlockersError(auth.Blockers))
+		}
+		if s.orders.orderStaging.snapshot().Disabled {
+			return unsent(errOrderStagingOff)
+		}
+		wireGuard, releaseWireGuard := s.brokerWireGuard(binding, status, false)
+		defer releaseWireGuard()
+		if s.testSeams.orderStageBroker != nil {
+			if err := wireGuard(); err != nil {
+				return unsent(err)
+			}
+			return s.testSeams.orderStageBroker(ctx, contract, order)
+		}
+		if binding.connector == nil {
+			return unsent(brokerWriteTransactionDriftError())
+		}
+		return binding.connector.StageOrderForSessionGuarded(ctx, binding.session, contract, order, func() error {
+			if err := wireGuard(); err != nil {
+				return err
+			}
+			// The record learns the order ID before the frame is written.
+			return s.recordStagedOrderID(order.OrderRef, order.OrderID)
+		})
+	})
+	if err != nil && !entered {
+		return unsent(err)
+	}
+	return err
+}
+
+func (s *Server) handleStagingStatus(ctx context.Context, _ *rpc.Request) (*rpc.StagingStatus, error) {
+	s.refreshStagedOrders(ctx)
+	return s.stagingStatusView(), nil
+}
+
+// refreshStagedOrders asks the broker for its open orders when a staged
+// order may have been transmitted since Canary last heard of it. The answer
+// reaches the staging record through the order callbacks. It is a read; a
+// failure leaves the record as it was.
+func (s *Server) refreshStagedOrders(ctx context.Context) {
+	if s == nil || s.orders.orderStaging == nil {
+		return
+	}
+	now, live := s.orderNow(), false
+	for _, o := range s.orders.orderStaging.snapshot().Orders {
+		if (o.State == rpc.StagedOrderWaiting || o.State == rpc.StagedOrderTransmitted) && now.Sub(o.StagedAt) < stagedOrderFollowFor {
+			live = true
+			break
+		}
+	}
+	if !live {
+		return
+	}
+	s.mu.Lock()
+	connector := s.connector
+	s.mu.Unlock()
+	readCtx, cancel := context.WithTimeout(ctx, stagedOrderRefreshWait)
+	defer cancel()
+	if _, err := s.snapshotOpenOrdersFrom(readCtx, connector); err != nil {
+		s.debugf("staged orders: open-order read: %v", err)
+	}
+}
+
+func (s *Server) handleStagingSet(ctx context.Context, req *rpc.Request) (*rpc.StagingStatus, error) {
+	var p rpc.StagingSetParams
+	if err := decodeFor(api.StagingSet, req.Params, &p); err != nil {
+		return nil, err
+	}
+	return s.setStaging(ctx, p)
+}
+
+// setStaging turns staging on or off and records who did.
+func (s *Server) setStaging(ctx context.Context, p rpc.StagingSetParams) (*rpc.StagingStatus, error) {
+	if s == nil || s.orders.orderStaging == nil {
+		return nil, fmt.Errorf("%w: order staging is unavailable", errStagingRefused)
+	}
+	now := s.orderNow()
+	origin := normalizedWriteOrigin(p.Origin)
+	if _, err := s.orders.orderStaging.update(ctx, func(d *orderStagingData) error {
+		if d.Disabled == !p.Enabled {
+			return nil
+		}
+		if p.Enabled && d.SwitchedBy == rpc.OrderOriginHumanTTY && origin != rpc.OrderOriginHumanTTY {
+			// A person's off holds: an assistant that could switch staging
+			// back on would make the switch no protection at all.
+			return fmt.Errorf("%w: order staging was switched off by a person at a terminal; only `canary staging on`, run in a terminal, switches it back on", errStagingRefused)
+		}
+		d.Disabled, d.SwitchedAt, d.SwitchedBy = !p.Enabled, now, origin
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("record the staging switch: %w", err)
+	}
+	s.infof("order staging switched %s by %s", map[bool]string{true: "on", false: "off"}[p.Enabled], origin)
+	if p.Enabled && p.Origin == rpc.OrderOriginHumanTTY && (s.cfg == nil || s.cfg.Trading.WithDefaults().Mode == config.TradingModeDisabled && strings.TrimSpace(s.cfg.Gateway.Account) == "") {
+		// A person turning staging on at a terminal ties it to the account
+		// TWS is logged into now, moving an earlier tie. Without a session
+		// the tie waits for the first staged order. An assistant's switch
+		// never touches the tie.
+		if err := s.pinStagingAccount(ctx, p.Origin, true); err != nil {
+			s.debugf("order staging: account not tied at switch-on: %v", err)
+		}
+	}
+	return s.stagingStatusView(), nil
+}
+
+// stagingStatusView is the staging switch, what it is tied to, the caps in
+// force and the staged orders, with the one reason no order can be staged now.
+func (s *Server) stagingStatusView() *rpc.StagingStatus {
+	now := s.orderNow()
+	out := &rpc.StagingStatus{AsOf: now}
+	if s == nil || s.orders.orderStaging == nil {
+		out.Refusal = "order staging is unavailable"
+		return out
+	}
+	data := s.orders.orderStaging.snapshot()
+	// An unreadable record reads as off: the stored switch is unknown.
+	out.Enabled = !data.Disabled && s.orders.orderStaging.unreadableRefusal() == nil
+	out.Frozen = s.tradingFrozen()
+	if w, d, err := s.stagedOrderCaps(); err == nil {
+		out.MaxWaiting, out.MaxPerDay = w, d
+	}
+	s.mu.Lock()
+	ep := s.endpoint
+	s.mu.Unlock()
+	status := s.stagingTradingStatus(ep)
+	configured := s.cfg != nil && strings.TrimSpace(s.cfg.Gateway.Account) != ""
+	if status.Mode != config.TradingModeDisabled && (configured || data.PinAccount != "") {
+		out.Account, out.Mode = status.Account, status.Mode
+		out.AccountFrom = "staging"
+		if configured {
+			out.AccountFrom = "config"
+		}
+	}
+	scopeAccount := out.Account
+	if scopeAccount == "" {
+		scopeAccount = status.Account
+	}
+	out.Waiting, out.Today = data.counts(scopeAccount, now)
+	out.Orders = data.ordersForAccount(scopeAccount)
+	plain := func(err error) string { return strings.TrimPrefix(err.Error(), errStagingRefused.Error()+": ") }
+	switch {
+	case data.Disabled:
+		out.Refusal = "order staging is switched off"
+	case s.orders.orderStaging.unreadableRefusal() != nil:
+		out.Refusal = plain(s.orders.orderStaging.unreadableRefusal())
+	case s.stagingGatewayRefusal(ep) != nil:
+		out.Refusal = plain(s.stagingGatewayRefusal(ep))
+	case s.stagingAccountRefusal() != nil:
+		out.Refusal = plain(s.stagingAccountRefusal())
+	case s.stagingReadOnlyRefusal() != nil:
+		out.Refusal = plain(s.stagingReadOnlyRefusal())
+	case status.Mode == config.TradingModeDisabled:
+		// Not a refusal: the first staged order ties staging to the account.
+	default:
+		if auth := s.brokerStageAuthorization(status); !auth.Allowed {
+			out.Refusal = firstTradingBlockerMessage(auth.Blockers)
+		} else if _, _, err := s.stagedOrderCaps(); err != nil {
+			out.Refusal = err.Error()
+		}
+	}
+	return out
+}
+
+// errStagedSameUnderlying refuses a second staged order on an underlying
+// while one waits. A waiting order is in neither the broker's reports nor
+// the order journal, so position effect, the cover rule and the WhatIf judge
+// each order alone: two sells of one holding would each pass alone and
+// together leave the account short, and a call sold against shares a staged
+// stock sale is about to sell would read as covered. The key is the
+// underlying, so a stock order and any option on the same name exclude each
+// other.
+func errStagedSameUnderlying(waiting rpc.StagedOrder) error {
+	return fmt.Errorf("%w: an order for %s (%s %d) already waits in TWS; transmit or delete it there before staging another order on %s. If you deleted it, run `canary staging clear` in a terminal, or it stops counting 24 hours after it was staged", errStagingRefused, waiting.ContractLabel(), waiting.Action, waiting.Quantity, waiting.Symbol)
+}
+
+// stagedRefusalApplies says whether handPlacedStagedRefusal judges an
+// order: one a person or an assistant started by a command. That is a
+// hand-placed review (order.preview, and the owner queue's hand-authored
+// orders), a strategy order (strategy.preview, reached only from the
+// `strategies` commands and the spread plan) and a manual reduce (the
+// `reduce` commands, single and portfolio). The daemon's own orders are not
+// judged: protection, the stop guard's shrinks, mandate cuts and the
+// mandate reduction, proposals, exit plans, the index hedge, and the stock
+// Add path, which stock-entry admission judges against waiting orders.
+func stagedRefusalApplies(handPlaced bool, scope, source string) bool {
+	return scope != rpc.OrderTokenScopeStage &&
+		(handPlaced || scope == rpc.OrderTokenScopeStrategy || strings.TrimSpace(source) == reduceOrderSource)
+}
+
+// stagedOrderWaitingCode marks a hand-placed review refused because a staged
+// order waits in TWS on its underlying.
+const stagedOrderWaitingCode = "staged_order_waiting"
+
+// handPlacedStagedRefusal refuses an order a person or an assistant starts
+// by a command on an underlying while a staged order waits on it (a
+// hand-placed review, `canary strategies` and `canary reduce`;
+// stagedRefusalApplies). For a
+// strategy order every leg's underlying is checked. A waiting order is in neither the broker's reports
+// nor the journal, so the placed order's position effect, cover and WhatIf
+// would judge it alone: a staged and a placed sale of one holding would each
+// read as a close and together open a short. Not judged: a review the daemon
+// makes for itself (not hand-placed), a cancel (never reviewed), and a
+// modification that does not raise the order's quantity (replaceQty): the
+// line it changes was already working when the staged order was reviewed,
+// and refusing it could trap the person in a working order they want to
+// shrink. An unreadable record refuses: what waits is unknown.
+func (s *Server) handPlacedStagedRefusal(draft rpc.OrderDraft, scope string, replaceQty float64) error {
+	if s == nil || s.orders.orderStaging == nil || scope == rpc.OrderTokenScopeStage {
+		return nil
+	}
+	if scope == rpc.OrderTokenScopeModify && float64(draft.Quantity) <= replaceQty+1e-9 {
+		return nil
+	}
+	// Every leg's underlying: a strategy order names its legs' contracts.
+	underlyings := []rpc.ContractParams{draft.Contract}
+	if draft.StrategyGroup != nil {
+		for _, leg := range draft.StrategyGroup.Legs {
+			underlyings = append(underlyings, leg.Contract)
+		}
+	}
+	if s.orders.orderStaging.unreadableRefusal() != nil {
+		return fmt.Errorf("the record of staged orders cannot be read, so Canary cannot tell whether an order it staged waits in TWS on %s; place this order yourself in TWS, or repair the record first", draft.Contract.Symbol)
+	}
+	data, account, now := s.orders.orderStaging.snapshot(), s.currentBrokerStateScope().Account, s.orderNow()
+	for _, c := range underlyings {
+		waiting, ok := data.waitingFor(c.Symbol, c.Currency, account, now)
+		if !ok {
+			continue
+		}
+		return stagedLineWaitsError(waiting)
+	}
+	return nil
+}
+
+// stagedLineWaitsError names the staged line that waits and what the person
+// does about it.
+func stagedLineWaitsError(waiting rpc.StagedOrder) error {
+	return fmt.Errorf("an order Canary staged for %s (%s %d) already waits in TWS, and Canary cannot see it beside this one; transmit or delete that line in TWS first. If you deleted it, run `canary staging clear` in a terminal, or it stops counting 24 hours after it was staged", waiting.ContractLabel(), waiting.Action, waiting.Quantity)
+}
+
+func (s *Server) handleStagingClear(ctx context.Context, req *rpc.Request) (*rpc.StagingStatus, error) {
+	var p rpc.StagingClearParams
+	if err := decodeFor(api.StagingClear, req.Params, &p); err != nil {
+		return nil, err
+	}
+	return s.clearStagedWaiting(ctx, p)
+}
+
+// clearStagedWaiting records that the person deleted the waiting lines in
+// TWS, which Canary cannot see. The orders stop counting as waiting; they
+// still count toward the 24-hour cap. Only a person at a terminal may say
+// so: an assistant that could clear the count could stage past the cap.
+func (s *Server) clearStagedWaiting(ctx context.Context, p rpc.StagingClearParams) (*rpc.StagingStatus, error) {
+	if s == nil || s.orders.orderStaging == nil {
+		return nil, fmt.Errorf("%w: order staging is unavailable", errStagingRefused)
+	}
+	if p.Origin != rpc.OrderOriginHumanTTY {
+		return nil, fmt.Errorf("%w: only a person at a terminal can clear the waiting staged orders (`canary staging clear`)", errStagingRefused)
+	}
+	now := s.orderNow()
+	s.mu.Lock()
+	ep := s.endpoint
+	s.mu.Unlock()
+	scope := brokerStateScope{Account: strings.TrimSpace(s.stagingTradingStatus(ep).Account)}
+	if _, err := s.orders.orderStaging.update(ctx, func(d *orderStagingData) error {
+		for i, o := range d.Orders {
+			if o.State != rpc.StagedOrderWaiting {
+				continue
+			}
+			if brokerScopeAccountConcrete(scope.Account) && !brokerScopedAccountMatches(o.Account, scope) {
+				continue
+			}
+			d.Orders[i].State, d.Orders[i].BrokerStatus, d.Orders[i].SeenAt = rpc.StagedOrderEnded, "cleared by you", now
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("record the cleared orders: %w", err)
+	}
+	s.infof("waiting staged orders cleared by %s", p.Origin)
+	return s.stagingStatusView(), nil
+}

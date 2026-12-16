@@ -1,0 +1,58 @@
+# Experimental trading config template.
+#
+# This file is inert while named config.toml.trading. To activate it, move it to
+# ~/.config/ibkr/config.toml, verify every pinned value, then run:
+#
+#   canary restart
+#   canary trading status
+#   canary policy check
+#
+# The standard Canary build cannot send orders. This template is for the
+# separate trading build, which is experimental and provided as-is.
+
+[gateway]
+# Pick one concrete endpoint. Do not rely on auto-detection when trading.
+# TWS paper:      7497
+# IB Gateway paper: 4002
+# TWS live:       7496
+# IB Gateway live: 4001
+port = 7497
+
+# Trading requires a pinned client ID and a concrete account.
+client_id = 15
+account = "DU1234567"
+
+[trading]
+# mode is the only enablement switch: "disabled" (default), "paper", or "live".
+# Every broker write always requires a submit-eligible preview token; that is
+# invariant, not a config key.
+mode = "paper"
+
+# The per-order limits are not set in this file. They live in the risk policy,
+# ~/.config/ibkr/policies/risk-policy.toml, under [order_limits]:
+# max_order_floor_base, max_order_pct_nlv, max_order_ceiling_base,
+# max_option_contracts, allow_stock_short, allow_option_sell_to_open,
+# max_bond_maturity_years, reduce_allowance_pct,
+# reduce_option_allowance_pct, max_staged_waiting and max_staged_per_day.
+# The last two cap the orders Canary stages in TWS for you to transmit there:
+# how many may wait untransmitted at once, and how many may be staged in any
+# 24 hours.
+# Canary writes that file with the table when it is missing; review the values
+# with `canary policy show order_limits`. A risk-policy.toml written before
+# the table existed gains it at the next daemon start, after a backup, from
+# any retired [trading] keys you still set, else Canary's defaults. Until the
+# six keys from max_order_floor_base to allow_option_sell_to_open are written,
+# every order preview is refused with order_risk_limit. A missing
+# max_bond_maturity_years refuses bond buys only. A missing
+# reduce_allowance_pct or reduce_option_allowance_pct refuses only orders
+# that reduce a position by a percentage. A missing max_staged_waiting or
+# max_staged_per_day refuses staging only.
+#
+# max_notional, max_option_contracts, allow_stock_short and
+# allow_option_sell_to_open under [trading] are retired: that one migration
+# is the only thing that still reads them.
+
+# There are no separate live acknowledgement keys: [trading].mode = "live" plus
+# the [gateway] pins above are the whole config gate, and the loader rejects the
+# retired acknowledgement keys. Before switching to live, verify the exact live
+# endpoint, client ID, and account values.
